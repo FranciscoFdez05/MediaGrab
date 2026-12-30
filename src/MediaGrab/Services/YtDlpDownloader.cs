@@ -16,7 +16,15 @@ namespace MediaGrab.Services;
 /// </summary>
 internal sealed class YtDlpDownloader
 {
-    private const string OutputTemplate = "%(title)s.%(ext)s";
+    /// <summary>
+    /// El ID evita que dos vídeos con el mismo título se confundan. El título se limita a 150 bytes
+    /// para no superar la longitud máxima de una ruta de Windows.
+    /// </summary>
+    private const string NameTemplate = "%(title).150B [%(id)s]";
+
+    // Orden de preferencia de la opción "-t mp4" de yt-dlp, que busca la máxima compatibilidad.
+    private const string CompatibleSort = "vcodec:h264,lang,quality,res,fps,hdr:12,acodec:aac";
+
     private const int MaxErrorSummaryLines = 15;
 
     // Aviso que yt-dlp muestra cuando lleva mucho sin actualizarse; suele explicar los errores 403.
@@ -74,9 +82,16 @@ internal sealed class YtDlpDownloader
         }
     }
 
-    private static string[] BuildArguments(DownloadRequest request, string filePathOutput)
+    internal static string[] BuildArguments(DownloadRequest request, string filePathOutput)
     {
-        List<string> arguments = new List<string> { "--newline" };
+        List<string> arguments = new List<string>
+        {
+            "--newline",
+            // yt-dlp.exe ignora PYTHONUTF8: sin esto, los acentos de títulos y errores llegan corruptos.
+            "--encoding", "utf-8",
+            // Sin esto, un vídeo abierto desde una lista de YouTube descargaría la lista entera.
+            request.WholePlaylist ? "--yes-playlist" : "--no-playlist"
+        };
 
         if (request.Format == DownloadFormat.Mp3)
         {
@@ -90,17 +105,96 @@ internal sealed class YtDlpDownloader
         else
         {
             arguments.AddRange(new[] { "--format", VideoFormatSelector(request.Quality), "--merge-output-format", "mp4" });
+
+            if (request.PreferCompatible)
+            {
+                arguments.AddRange(new[] { "--format-sort", CompatibleSort });
+            }
+        }
+
+        if (request.EmbedMetadata)
+        {
+            arguments.Add("--embed-metadata");
+
+            if (request.Format == DownloadFormat.Mp3)
+            {
+                // Muchos reproductores no muestran carátulas WebP, el formato habitual de YouTube.
+                arguments.AddRange(new[] { "--embed-thumbnail", "--convert-thumbnails", "jpg" });
+            }
+        }
+
+        if (request.WantsSubtitles)
+        {
+            arguments.AddRange(new[]
+            {
+                // Los automáticos solo se usan si no hay subtítulos propios en ese idioma.
+                "--write-subs", "--write-auto-subs", "--sub-langs", request.SubtitleLanguages,
+                "--convert-subs", "srt", "--embed-subs",
+                // Que falle un subtítulo no debe impedir que se descargue el vídeo.
+                "--ignore-errors"
+            });
+        }
+
+        if (request.Section != null)
+        {
+            arguments.AddRange(new[] { "--download-sections", request.Section.ToYtDlpRange() });
+
+            if (request.Format == DownloadFormat.Mp4)
+            {
+                // Corta en el segundo exacto; sin esto empezaría en el fotograma clave anterior.
+                arguments.Add("--force-keyframes-at-cuts");
+            }
+        }
+
+        if (!string.IsNullOrEmpty(request.CookiesBrowser))
+        {
+            arguments.AddRange(new[] { "--cookies-from-browser", request.CookiesBrowser });
         }
 
         arguments.AddRange(new[]
         {
             "--print-to-file", "after_move:filepath", filePathOutput,
-            "--output", Path.Combine(request.DestinationFolder, OutputTemplate),
+            "--output", BuildOutputTemplate(request),
             // "--" impide que una URL que empiece por "-" se interprete como una opción.
             "--", request.Url
         });
 
         return arguments.ToArray();
+    }
+
+    /// <summary>
+    /// Incluye en el nombre lo que distingue a dos descargas del mismo vídeo, para que yt-dlp
+    /// no dé por descargada una versión que en realidad es otra.
+    /// </summary>
+    internal static string BuildOutputTemplate(DownloadRequest request)
+    {
+        // Un "%" en la carpeta se interpretaría como parte de la plantilla.
+        StringBuilder template = new StringBuilder(Path.Combine(request.DestinationFolder.Replace("%", "%%"), NameTemplate));
+
+        if (request.Format == DownloadFormat.Mp3)
+        {
+            if (request.Quality > 0)
+            {
+                template.Append(CultureInfo.InvariantCulture, $" {request.Quality}kbps");
+            }
+        }
+        else
+        {
+            // Resolución real del vídeo; no se añade nada si el sitio no la indica.
+            template.Append("%(height& {}p|)s");
+
+            if (request.PreferCompatible)
+            {
+                template.Append(" (compatible)");
+            }
+        }
+
+        if (request.Section != null)
+        {
+            template.Append(" (").Append(request.Section.ToFileNameText()).Append(')');
+        }
+
+        return template.Append(".%(ext)s").ToString();
     }
 
     private static string VideoFormatSelector(int maxHeight)
@@ -147,7 +241,7 @@ internal sealed class YtDlpDownloader
     /// <summary>
     /// Extrae las líneas "ERROR:" de la salida de yt-dlp o, si no hay, las últimas líneas.
     /// </summary>
-    private static string SummarizeErrors(ProcessResult result)
+    internal static string SummarizeErrors(ProcessResult result)
     {
         string[] lines = result.Output
             .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
@@ -174,6 +268,24 @@ internal sealed class YtDlpDownloader
                     "Actualízala desde Herramientas > Actualizar yt-dlp.";
         }
 
+        if (ContainsAny(result.Output, "Could not copy Chrome cookie database", "Failed to decrypt with DPAPI"))
+        {
+            text += Environment.NewLine + Environment.NewLine +
+                    "Windows protege las cookies de Chrome, Edge y otros navegadores similares. " +
+                    "Inicia sesión en Firefox y elígelo en Más opciones > Cookies.";
+        }
+        else if (ContainsAny(result.Output, "Sign in to confirm", "--cookies-from-browser"))
+        {
+            text += Environment.NewLine + Environment.NewLine +
+                    "Este contenido pide iniciar sesión. Entra en el sitio con tu navegador (mejor Firefox) " +
+                    "y elígelo en Más opciones > Cookies.";
+        }
+
         return text;
+    }
+
+    private static bool ContainsAny(string text, params string[] values)
+    {
+        return values.Any(value => text.Contains(value, StringComparison.OrdinalIgnoreCase));
     }
 }

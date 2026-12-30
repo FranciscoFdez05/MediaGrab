@@ -130,6 +130,9 @@ internal static class ProcessRunner
         startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
         startInfo.Environment["PYTHONUTF8"] = "1";
 
+        // Permite que yt-dlp encuentre ffmpeg aunque se haya instalado con la app ya abierta.
+        startInfo.Environment["PATH"] = ToolPaths.SearchPath();
+
         return startInfo;
     }
 

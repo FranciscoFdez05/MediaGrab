@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
@@ -19,10 +22,36 @@ jobs:
 
       - name: Tests, compilación y empaquetado
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { ./build.ps1 -Tag $env:GITHUB_REF_NAME } else { ./build.ps1 }
 
       - name: Publicar los archivos de la release como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: MediaGrab
           path: dist/*
+          if-no-files-found: error
+
+  # Al subir una etiqueta (p.ej. "git push origin v1.3.0") se crea la release en borrador, para revisarla antes de publicarla.
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MediaGrab
+          path: dist
+
+      - name: Crear el borrador de la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/SHA256SUMS
+          --draft
+          --verify-tag
+          --title "MediaGrab ${GITHUB_REF_NAME#v}"
+          --notes-file dist/RELEASE_NOTES.md

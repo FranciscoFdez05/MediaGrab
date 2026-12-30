@@ -30,6 +30,25 @@ internal sealed class AppSettings
     /// <summary>Bitrate del audio en kbps (0 = el mejor).</summary>
     public int AudioQuality { get; set; }
 
+    public bool PreferCompatible { get; set; }
+
+    public bool EmbedMetadata { get; set; } = true;
+
+    /// <summary>Idiomas de los subtítulos (p.ej. "es,en"), o vacío para no descargarlos.</summary>
+    public string SubtitleLanguages { get; set; } = string.Empty;
+
+    /// <summary>Navegador del que se leen las cookies, o vacío para no usarlas.</summary>
+    public string CookiesBrowser { get; set; } = string.Empty;
+
+    public bool ShowAdvancedOptions { get; set; }
+
+    public bool DarkMode { get; set; }
+
+    public bool CheckUpdatesOnStartup { get; set; } = true;
+
+    /// <summary>Última comprobación automática de actualizaciones (como mucho, una al día).</summary>
+    public DateTime LastUpdateCheck { get; set; }
+
     /// <summary>
     /// Carga las preferencias. Si el archivo no existe o está dañado, devuelve los valores por defecto.
     /// </summary>

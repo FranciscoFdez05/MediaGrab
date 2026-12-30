@@ -45,13 +45,14 @@ internal sealed class YtDlpLocator
 
     private static async Task<YtDlpCommand> SearchAsync()
     {
-        if (await ProcessRunner.SucceedsAsync("yt-dlp", "--version").ConfigureAwait(false))
+        // Basta con encontrar el archivo: ejecutarlo para comprobarlo costaría varios segundos,
+        // porque yt-dlp.exe se descomprime en cada arranque.
+        string inPath = ToolPaths.Find(ExecutableName);
+        if (inPath != null)
         {
-            return new YtDlpCommand("yt-dlp");
+            return new YtDlpCommand(inPath);
         }
 
-        // El PATH de este proceso no se actualiza tras instalar con winget o pip,
-        // así que se buscan también las rutas de instalación habituales.
         string knownPath = KnownInstallPaths().FirstOrDefault(File.Exists);
         if (knownPath != null)
         {

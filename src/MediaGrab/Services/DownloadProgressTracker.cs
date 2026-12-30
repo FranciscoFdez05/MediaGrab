@@ -32,11 +32,33 @@ internal sealed class DownloadProgressTracker
     // Sufijo de formato que yt-dlp añade a los archivos intermedios, p.ej. "Título.f401.mp4".
     private static readonly Regex FormatSuffix = new Regex(@"\.f[\w-]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    // p.ej. "[download] Downloading item 3 of 12" (listas de reproducción).
+    private static readonly Regex PlaylistItemLine = new Regex(
+        @"^\[download\] Downloading item (?<index>\d+) of (?<count>\d+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Progreso de ffmpeg al descargar un fragmento, p.ej. "frame=  13 ... time=00:00:02.30 bitrate=...".
+    private static readonly Regex FfmpegTime = new Regex(
+        @"\btime=(?<h>\d+):(?<m>\d\d):(?<s>\d\d(?:\.\d+)?)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    // Lo que YtDlpDownloader añade al título en el nombre: " [id] 1080p (compatible) (0m10s-0m20s)".
+    private static readonly Regex NameSuffix = new Regex(
+        @"\s\[[^\[\]]+\](?: \d+p| \d+kbps)?(?: \([^()]*\))*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly string[] SubtitleExtensions = { ".vtt", ".srt", ".ass", ".ttml", ".srv1", ".srv2", ".srv3", ".json3", ".lrc" };
+
     private const string DestinationPrefix = "[download] Destination:";
 
     private readonly string formatName;
+    private readonly TimeSection section;
+    private readonly int initialStages;
     private int currentStage;
     private int totalStages;
+    private int itemIndex = 1;
+    private int itemCount = 1;
+    private bool downloadingSubtitles;
     private int percent = -1;
     private string status;
     private string title;
@@ -44,7 +66,11 @@ internal sealed class DownloadProgressTracker
     public DownloadProgressTracker(DownloadRequest request)
     {
         formatName = request.FormatName;
-        totalStages = request.Format == DownloadFormat.Mp3 ? 1 : 2;
+        section = request.Section;
+
+        // Un fragmento lo descarga ffmpeg de una vez, con vídeo y audio juntos.
+        initialStages = request.Format == DownloadFormat.Mp3 || section != null ? 1 : 2;
+        totalStages = initialStages;
     }
 
     /// <summary>
@@ -59,33 +85,61 @@ internal sealed class DownloadProgressTracker
 
         line = line.Trim();
 
+        Match item = PlaylistItemLine.Match(line);
+        if (item.Success &&
+            int.TryParse(item.Groups["index"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int index) &&
+            int.TryParse(item.Groups["count"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
+        {
+            itemCount = Math.Max(count, 1);
+            itemIndex = Math.Clamp(index, 1, itemCount);
+            currentStage = 0;
+            totalStages = initialStages;
+            downloadingSubtitles = false;
+            return Update(ItemPercent(0), "Obteniendo información del vídeo...");
+        }
+
         // yt-dlp anuncia cuántos archivos va a bajar: sustituye a la estimación inicial
         // (muchos sitios sirven vídeo y audio en un solo archivo aunque se pida MP4).
         Match formats = FormatsLine.Match(line);
         if (formats.Success)
         {
-            totalStages = currentStage + formats.Groups["formats"].Value.Split('+').Length;
+            totalStages = section != null ? 1 : currentStage + formats.Groups["formats"].Value.Split('+').Length;
             return Update(percent, "Obteniendo información del vídeo...");
         }
 
         if (line.StartsWith(DestinationPrefix, StringComparison.OrdinalIgnoreCase))
         {
+            string path = line.Substring(DestinationPrefix.Length).Trim();
+
+            // Los subtítulos son diminutos: contarlos como una etapa más falsearía el progreso.
+            downloadingSubtitles = Array.Exists(SubtitleExtensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+            if (downloadingSubtitles)
+            {
+                return Update(percent, "Descargando subtítulos...");
+            }
+
             currentStage++;
             totalStages = Math.Max(totalStages, currentStage);
-            title = TitleFromPath(line.Substring(DestinationPrefix.Length).Trim()) ?? title;
+            title = TitleFromPath(path) ?? title;
             return Update(percent, "Descargando...");
         }
 
         if (line.StartsWith("[download]", StringComparison.OrdinalIgnoreCase) &&
             line.EndsWith("has already been downloaded", StringComparison.OrdinalIgnoreCase))
         {
-            return Update(100, "El archivo ya estaba descargado.");
+            return Update(ItemPercent(100), "El archivo ya estaba descargado.");
         }
 
         Match match = ProgressLine.Match(line);
         if (match.Success)
         {
-            return HandleProgressLine(match);
+            return downloadingSubtitles ? null : HandleProgressLine(match);
+        }
+
+        Match time = FfmpegTime.Match(line);
+        if (time.Success && section != null)
+        {
+            return HandleSectionProgress(time);
         }
 
         if (line.StartsWith("[Merger]", StringComparison.OrdinalIgnoreCase))
@@ -126,9 +180,31 @@ internal sealed class DownloadProgressTracker
         // Sin línea de destino previa (por ejemplo al reanudar) se cuenta igualmente la primera etapa.
         int stage = Math.Max(currentStage, 1);
         int total = Math.Max(totalStages, stage);
-        int overall = (int)Math.Round(((stage - 1) * 100.0 + Math.Min(stagePercent, 100.0)) / total);
+        int overall = ItemPercent(((stage - 1) * 100.0 + Math.Min(stagePercent, 100.0)) / total);
 
         return Update(overall, DescribeTransfer(overall, match.Groups["speed"].Value, match.Groups["eta"].Value));
+    }
+
+    private DownloadProgress? HandleSectionProgress(Match time)
+    {
+        // Sin fin definido no se sabe cuánto falta, así que solo se indica que está en marcha.
+        if (section.Duration is not { TotalSeconds: > 0 } duration)
+        {
+            return Update(percent, "Descargando fragmento...");
+        }
+
+        double seconds = double.Parse(time.Groups["h"].Value, CultureInfo.InvariantCulture) * 3600
+            + double.Parse(time.Groups["m"].Value, CultureInfo.InvariantCulture) * 60
+            + double.Parse(time.Groups["s"].Value, CultureInfo.InvariantCulture);
+
+        int overall = ItemPercent(Math.Min(seconds / duration.TotalSeconds, 1) * 100);
+        return Update(overall, $"{overall}% · recortando");
+    }
+
+    /// <summary>Convierte el porcentaje del vídeo actual en el de toda la lista.</summary>
+    private int ItemPercent(double value)
+    {
+        return (int)Math.Round(((itemIndex - 1) * 100.0 + value) / itemCount);
     }
 
     private static string DescribeTransfer(int overall, string speed, string eta)
@@ -175,7 +251,9 @@ internal sealed class DownloadProgressTracker
         try
         {
             string name = Path.GetFileNameWithoutExtension(path);
-            return string.IsNullOrWhiteSpace(name) ? null : FormatSuffix.Replace(name, string.Empty);
+            return string.IsNullOrWhiteSpace(name)
+                ? null
+                : NameSuffix.Replace(FormatSuffix.Replace(name, string.Empty), string.Empty);
         }
         catch (ArgumentException)
         {

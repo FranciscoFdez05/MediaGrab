@@ -11,6 +11,7 @@ namespace MediaGrab.Services;
 internal sealed class YtDlpInstaller
 {
     private const string WingetPackageId = "yt-dlp.yt-dlp";
+    private const string FfmpegPackageId = "yt-dlp.FFmpeg";
     private const string UnknownVersion = "desconocida";
 
     private readonly YtDlpLocator locator;
@@ -43,6 +44,20 @@ internal sealed class YtDlpInstaller
 
         return OperationResult.Fail(
             $"Intento con winget:\r\n{winget.Message}\r\n\r\nIntento con pip:\r\n{pip.Message}");
+    }
+
+    public static async Task<OperationResult> InstallFfmpegAsync(YtDlpCommand command)
+    {
+        ProcessResult result = await RunWingetAsync("install", FfmpegPackageId).ConfigureAwait(false);
+        if (result == null)
+        {
+            return OperationResult.Fail(
+                "No se encontró winget en este equipo. Descarga ffmpeg desde https://ffmpeg.org/download.html y añádelo al PATH.");
+        }
+
+        return FfmpegLocator.IsAvailable(command)
+            ? OperationResult.Ok("ffmpeg instalado correctamente con winget.")
+            : OperationResult.Fail(OperationResult.OrDefault(result.Output, "Winget terminó, pero ffmpeg sigue sin estar disponible."));
     }
 
     public async Task<OperationResult> UpdateAsync(YtDlpCommand command)
@@ -78,7 +93,7 @@ internal sealed class YtDlpInstaller
 
     private async Task<OperationResult> InstallWithWingetAsync()
     {
-        ProcessResult result = await RunWingetAsync("install").ConfigureAwait(false);
+        ProcessResult result = await RunWingetAsync("install", WingetPackageId).ConfigureAwait(false);
         if (result == null)
         {
             return OperationResult.Fail("No se encontró winget en este equipo.");
@@ -96,7 +111,7 @@ internal sealed class YtDlpInstaller
 
     private static async Task<OperationResult> UpgradeWithWingetAsync()
     {
-        ProcessResult result = await RunWingetAsync("upgrade").ConfigureAwait(false);
+        ProcessResult result = await RunWingetAsync("upgrade", WingetPackageId).ConfigureAwait(false);
         if (result == null)
         {
             return OperationResult.Fail("No se encontró winget en este equipo.");
@@ -112,8 +127,8 @@ internal sealed class YtDlpInstaller
             : OperationResult.Fail(OperationResult.OrDefault(result.Output, "Winget no pudo actualizar yt-dlp."));
     }
 
-    /// <summary>Ejecuta "winget install|upgrade" para yt-dlp, o devuelve null si winget no está disponible.</summary>
-    private static async Task<ProcessResult> RunWingetAsync(string verb)
+    /// <summary>Ejecuta "winget install|upgrade" para un paquete, o devuelve null si winget no está disponible.</summary>
+    private static async Task<ProcessResult> RunWingetAsync(string verb, string packageId)
     {
         if (!await ProcessRunner.SucceedsAsync("winget", "--version").ConfigureAwait(false))
         {
@@ -124,7 +139,7 @@ internal sealed class YtDlpInstaller
         // por consola que nunca llega porque la entrada no es interactiva.
         return await ProcessRunner.RunAsync("winget", new[]
         {
-            verb, "--id", WingetPackageId, "--exact",
+            verb, "--id", packageId, "--exact",
             "--accept-source-agreements", "--accept-package-agreements"
         }).ConfigureAwait(false);
     }

@@ -3,6 +3,36 @@
 Todos los cambios relevantes de MediaGrab se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.3.0] - 2026-12-30
+
+### Cambiado
+- MediaGrab funciona ahora con **.NET 10**, que va dentro del programa: no hay que instalar nada aparte. La 1.2.0 usaba .NET Framework 4.7.2. A cambio, el ejecutable ocupa unos 47 MB en lugar de 0,2 MB.
+- Los archivos de la release cambian de nombre. El ejecutable, que antes era `MediaGrab.exe`, pasa a ser `MediaGrab-1.3.0-win-x64-portable.exe`. Las preferencias de la 1.2.0 se conservan.
+- El nombre de los vídeos y audios descargados incluye el ID y la resolución o el bitrate, por ejemplo `Título [aqz-KE-bpKQ] 1080p.mp4`.
+- La ventana se puede redimensionar también a lo alto.
+- La app arranca antes: ya no ejecuta yt-dlp solo para localizarlo.
+
+### Añadido
+- **Instalador** (`MediaGrab-1.3.0-win-x64-setup.exe`), con acceso en el menú Inicio, icono de escritorio opcional y desinstalador. No pide permisos de administrador y sirve también para actualizar.
+- Versiones para Windows de 32 bits (`win-x86`) y para equipos con procesador ARM (`win-arm64`), con instalador y portable.
+- **Cola de descargas**: pega varios enlaces a la vez y sigue añadiendo mientras se descarga. Cada descarga se puede cancelar, reintentar o quitar.
+- **Vista previa** con miniatura, título, duración y las calidades que ofrece realmente el vídeo.
+- **Listas de reproducción**: se añaden a la cola vídeo a vídeo. Si el enlace es de un vídeo dentro de una lista, la app pregunta qué quieres descargar.
+- **Más opciones**: máxima compatibilidad (H.264 + AAC), metadatos y carátula, subtítulos, cookies del navegador y descarga de un fragmento.
+- **Historial** de descargas (`Ctrl+H`), para abrir el archivo o repetir la descarga.
+- Calidades de 1440p y 2160p (4K).
+- Detecta si falta ffmpeg y ofrece instalarlo.
+- **Tema claro y oscuro**: se cambia al momento con el botón de la derecha de la barra de menú, y la app recuerda la elección.
+- Avisa cuando hay una versión nueva de MediaGrab. Se puede desactivar en el menú **Ayuda**.
+- **Ayuda > Licencias** muestra la licencia de MediaGrab y las de los componentes que incluye.
+
+### Corregido
+- Un vídeo abierto desde una lista de YouTube ya no descarga la lista entera sin avisar.
+- Dos vídeos con el mismo título, o el mismo vídeo en otra calidad, ya no se dan por descargados.
+- La barra de progreso ya no se queda al 100 % desde el primer vídeo de una lista.
+- Los acentos y símbolos de títulos y errores ya no aparecen corruptos.
+- Las carpetas con `%` en el nombre ya no alteran la ruta de descarga.
+
 ## [1.2.0] - 2026-10-19
 
 **YT Downloader pasa a llamarse MediaGrab**, porque descarga desde cualquier URL compatible con yt-dlp, no solo desde YouTube.
@@ -18,7 +48,6 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Se ve nítida en pantallas con escalado (125 %, 150 %…).
 
 ### Cambiado
-- Migrada a **.NET 10**. La descarga principal es un único `.exe` que funciona sin instalar nada.
 - Interfaz renovada y en español, con nuevo logo.
 - Los errores se muestran en la propia ventana, con el detalle a un clic, en lugar de en ventanas emergentes.
 
@@ -28,9 +57,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - La instalación con winget ya no puede quedarse colgada esperando a que se acepten sus condiciones.
 - Cancelar o cerrar la app ya no deja procesos de yt-dlp o ffmpeg en segundo plano.
 
+## [1.1.0] - 2026-08-27
+
+### Añadido
+- Botones para comprobar, instalar (con winget o pip) y actualizar yt-dlp.
+- La barra de progreso sigue el avance real de la descarga.
+
 ## [1.0.0]
 
 Primera versión publicada, como **YT Downloader**: descarga en MP4 o MP3 con yt-dlp.
 
-[1.2.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/v1.2.0
+[1.3.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/v1.3.0
+[1.2.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/1.2.0
+[1.1.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/1.1
 [1.0.0]: https://github.com/FranciscoFdez05/MediaGrab/releases

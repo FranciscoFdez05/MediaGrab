@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,19 +18,25 @@ namespace MediaGrab.UI;
 public partial class MainForm : Form
 {
     private const string AppTitle = "MediaGrab";
-    private const string DownloadText = "Descargar";
-    private const string CancelText = "Cancelar";
     private const string ProjectUrl = "https://github.com/FranciscoFdez05/MediaGrab";
+    private const string LatestReleaseUrl = ProjectUrl + "/releases/latest";
     private const string SupportedSitesUrl = "https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md";
 
     /// <summary>Ancho mínimo de la ventana en píxeles lógicos (a 96 ppp).</summary>
-    private const int MinimumLogicalWidth = 520;
+    private const int MinimumLogicalWidth = 560;
+
+    /// <summary>Altura mínima de la cola en píxeles lógicos.</summary>
+    private const int MinimumLogicalQueueHeight = 130;
+
+    /// <summary>A partir de este número de vídeos se pide confirmación antes de añadir una lista.</summary>
+    private const int LargePlaylistSize = 25;
 
     private enum ResultAction
     {
         None,
         ShowFile,
-        ShowDetails
+        ShowDetails,
+        OpenRelease
     }
 
     private readonly YtDlpLocator locator = new YtDlpLocator();
@@ -36,8 +44,17 @@ public partial class MainForm : Form
     private readonly YtDlpInstaller installer;
     private readonly AppSettings settings = AppSettings.Load();
 
-    /// <summary>No es null mientras hay una descarga en curso.</summary>
-    private CancellationTokenSource downloadCancellation;
+    private readonly DownloadHistory history = new DownloadHistory();
+    private readonly DownloadQueue queue;
+
+    /// <summary>No es null mientras se lee una lista de reproducción, que se puede cancelar.</summary>
+    private CancellationTokenSource playlistCancellation;
+
+    /// <summary>Vista previa en curso o mostrada, y el enlace al que corresponde.</summary>
+    private CancellationTokenSource previewCancellation;
+    private MediaInfo previewInfo;
+    private string previewUrl;
+
     private bool isBusy;
     private bool closeWhenIdle;
 
@@ -51,8 +68,17 @@ public partial class MainForm : Form
 
     public MainForm()
     {
+        // Antes de crear los controles, para que la ventana ya se abra con el tema elegido.
+        Theme.SetDark(settings.DarkMode);
         InitializeComponent();
+        Theme.ApplyColors(this);
+        UpdateThemeControls();
         installer = new YtDlpInstaller(locator);
+
+        queue = new DownloadQueue(DownloadAsync);
+        queuePanel.Bind(queue);
+        queue.ItemChanged += Queue_ItemChanged;
+        queue.Finished += Queue_Finished;
     }
 
     /// <summary>Versión de la aplicación en formato corto (p.ej. "1.2.0"), tomada del ensamblado.</summary>
@@ -73,18 +99,20 @@ public partial class MainForm : Form
 
     private async void MainForm_Load(object sender, EventArgs e)
     {
-        Text = $"{AppTitle} v{AppVersion}";
+        Text = $"{AppTitle} {AppVersion}";
         Theme.ApplyPrimary(buttonDownload);
 
         LoadSettings();
         PopulateQualityOptions();
-        comboBoxQuality.SelectedIndexChanged += ComboBoxQuality_SelectedIndexChanged;
+        advancedPanel.SetFormat(SelectedFormat);
+        comboBoxQuality.SelectionChangeCommitted += ComboBoxQuality_SelectionChangeCommitted;
 
-        ResetProgress();
+        RefreshProgress();
         ClearResult();
-        FitHeightToContent();
+        ShowAdvancedOptions(settings.ShowAdvancedOptions);
 
         await RefreshYtDlpStatusAsync(refresh: false);
+        await CheckUpdatesOnStartupAsync();
     }
 
     private void MainForm_Activated(object sender, EventArgs e)
@@ -96,40 +124,71 @@ public partial class MainForm : Form
         }
 
         string url = TryGetClipboardText();
-        if (IsWebUrl(url) && url != lastAutoPastedUrl)
+        if (WebLinks.IsWebUrl(url) && url != lastAutoPastedUrl)
         {
             lastAutoPastedUrl = url;
             textBoxUrl.Text = url;
-            SetStatus("Enlace pegado desde el portapapeles.");
+
+            // La vista previa no se pide sola aquí: abriría enlaces que quizá se copiaron para otra cosa.
+            if (!queue.IsRunning)
+            {
+                SetStatus("Enlace pegado desde el portapapeles.");
+            }
         }
     }
 
     private void MainForm_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Escape && downloadCancellation != null)
+        if (e.KeyCode != Keys.Escape)
         {
-            RequestCancel();
+            return;
+        }
+
+        if (playlistCancellation != null)
+        {
+            playlistCancellation.Cancel();
+            e.Handled = true;
+        }
+        else if (queue.Current is { } current)
+        {
+            queue.Cancel(current);
             e.Handled = true;
         }
     }
 
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        // Un cuadro de texto de una línea solo pega la primera: se intercepta para admitir varios enlaces.
+        if (keyData == (Keys.Control | Keys.V) && textBoxUrl.Focused && TryPasteLinks(TryGetClipboardText()))
+        {
+            return true;
+        }
+
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
     private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
     {
-        if (!isBusy)
+        bool forced = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
+
+        if (!isBusy && !queue.IsRunning)
         {
+            CancelPreview();
             SaveSettings();
             return;
         }
 
-        bool forced = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
-
-        if (downloadCancellation != null)
+        if (queue.IsRunning || playlistCancellation != null)
         {
-            if (forced || Confirm("Hay una descarga en curso. ¿Quieres cancelarla y salir?", "Descarga en curso"))
+            if (forced || closeWhenIdle || Confirm("Hay descargas en curso. ¿Quieres cancelarlas y salir?", "Descargas en curso"))
             {
                 // Se cierra cuando el proceso de yt-dlp haya terminado, para no dejarlo huérfano.
                 closeWhenIdle = true;
-                RequestCancel();
+                playlistCancellation?.Cancel();
+                queue.CancelAll();
+
+                // Pudo terminar mientras se mostraba la pregunta: entonces ya no habrá aviso de fin.
+                CloseIfRequested();
             }
         }
         else if (!forced)
@@ -144,19 +203,41 @@ public partial class MainForm : Form
     {
         // Los límites de tamaño están en píxeles físicos: se recalculan para el nuevo DPI.
         MinimumSize = Size.Empty;
-        MaximumSize = Size.Empty;
         base.OnDpiChanged(e);
-        BeginInvoke(new Action(FitHeightToContent));
+        BeginInvoke(new Action(UpdateMinimumSize));
     }
 
-    /// <summary>
-    /// Ajusta la altura de la ventana al contenido y solo permite redimensionarla a lo ancho.
-    /// </summary>
-    private void FitHeightToContent()
+    /// <summary>La ventana nunca puede ser tan pequeña que oculte los campos o la cola.</summary>
+    private void UpdateMinimumSize()
     {
-        ClientSize = new Size(ClientSize.Width, menuStrip.Height + layout.Height + statusStrip.Height);
-        MinimumSize = new Size(LogicalToDeviceUnits(MinimumLogicalWidth), Height);
-        MaximumSize = new Size(SystemInformation.VirtualScreen.Width, Height);
+        int borders = Height - ClientSize.Height;
+        int content = menuStrip.Height + layout.Height + LogicalToDeviceUnits(MinimumLogicalQueueHeight) + statusStrip.Height;
+
+        MinimumSize = new Size(LogicalToDeviceUnits(MinimumLogicalWidth), borders + content);
+    }
+
+    private void LinkAdvanced_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+    {
+        ShowAdvancedOptions(!settings.ShowAdvancedOptions);
+    }
+
+    private void ShowAdvancedOptions(bool show)
+    {
+        settings.ShowAdvancedOptions = show;
+        linkAdvanced.Text = show ? "Menos opciones ▴" : "Más opciones ▾";
+
+        int previousHeight = layout.Height;
+        advancedPanel.Visible = show;
+        layout.PerformLayout();
+
+        // La ventana crece o encoge lo mismo que el panel, para que la cola conserve su tamaño.
+        MinimumSize = Size.Empty;
+        if (WindowState == FormWindowState.Normal)
+        {
+            Height += layout.Height - previousHeight;
+        }
+
+        UpdateMinimumSize();
     }
 
     #endregion
@@ -173,31 +254,62 @@ public partial class MainForm : Form
             return;
         }
 
-        textBoxUrl.Text = text;
+        if (!TryPasteLinks(text))
+        {
+            textBoxUrl.Text = text;
+        }
+
         textBoxUrl.Focus();
         textBoxUrl.SelectAll();
     }
 
+    /// <summary>Rellena el campo con los enlaces del texto. Devuelve false si no contiene ninguno.</summary>
+    private bool TryPasteLinks(string text)
+    {
+        IReadOnlyList<string> links = WebLinks.Extract(text);
+
+        if (links.Count == 0)
+        {
+            return false;
+        }
+
+        textBoxUrl.Text = string.Join(" ", links);
+        textBoxUrl.SelectAll();
+
+        if (links.Count == 1)
+        {
+            _ = PreviewAsync(links[0]);
+        }
+        else
+        {
+            ShowResult($"{links.Count} enlaces listos para descargar.", SystemColors.ControlText);
+        }
+
+        return true;
+    }
+
     private void TextBoxUrl_TextChanged(object sender, EventArgs e)
     {
-        if (!isBusy && resultAction != ResultAction.ShowFile)
+        if (!isBusy && resultAction == ResultAction.None)
         {
             ClearResult();
+        }
+
+        if (previewUrl != null && textBoxUrl.Text.Trim() != previewUrl)
+        {
+            ClearPreview();
         }
     }
 
     private void Url_DragEnter(object sender, DragEventArgs e)
     {
-        e.Effect = !isBusy && IsWebUrl(GetDroppedText(e.Data)) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effect = !isBusy && WebLinks.Extract(GetDroppedText(e.Data)).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None;
     }
 
     private void Url_DragDrop(object sender, DragEventArgs e)
     {
-        string url = GetDroppedText(e.Data);
-
-        if (!isBusy && IsWebUrl(url))
+        if (!isBusy && TryPasteLinks(GetDroppedText(e.Data)))
         {
-            textBoxUrl.Text = url;
             Activate();
             buttonDownload.Focus();
         }
@@ -226,10 +338,11 @@ public partial class MainForm : Form
         if (((RadioButton)sender).Checked)
         {
             PopulateQualityOptions();
+            advancedPanel.SetFormat(SelectedFormat);
         }
     }
 
-    private void ComboBoxQuality_SelectedIndexChanged(object sender, EventArgs e)
+    private void ComboBoxQuality_SelectionChangeCommitted(object sender, EventArgs e)
     {
         if (SelectedFormat == DownloadFormat.Mp3)
         {
@@ -243,126 +356,320 @@ public partial class MainForm : Form
 
     private void PopulateQualityOptions()
     {
-        IReadOnlyList<QualityOption> options = QualityOption.For(SelectedFormat);
+        IReadOnlyList<QualityOption> options = QualityOption.For(SelectedFormat, previewInfo?.Heights);
         int wanted = SelectedFormat == DownloadFormat.Mp3 ? audioQuality : videoQuality;
 
         comboBoxQuality.BeginUpdate();
         comboBoxQuality.Items.Clear();
-
-        int selectedIndex = 0;
-        for (int i = 0; i < options.Count; i++)
-        {
-            comboBoxQuality.Items.Add(options[i]);
-
-            if (options[i].Value == wanted)
-            {
-                selectedIndex = i;
-            }
-        }
-
-        comboBoxQuality.SelectedIndex = selectedIndex;
+        comboBoxQuality.Items.AddRange(options.ToArray<object>());
+        comboBoxQuality.SelectedIndex = QualityOption.IndexOfClosest(options, wanted);
         comboBoxQuality.EndUpdate();
     }
 
     #endregion
 
-    #region Descarga
+    #region Vista previa
 
-    private async void ButtonDownload_Click(object sender, EventArgs e)
+    private void PreviewPanel_PreviewRequested(object sender, EventArgs e)
     {
-        // Durante una descarga, el mismo botón sirve para cancelarla.
-        if (downloadCancellation != null)
+        string url = textBoxUrl.Text.Trim();
+
+        if (!WebLinks.IsWebUrl(url))
         {
-            RequestCancel();
+            ShowResult("Pega un único enlace para ver su vista previa.", Theme.Warning);
+            textBoxUrl.Focus();
             return;
         }
 
-        if (!TryCreateRequest(out DownloadRequest request))
-        {
-            return;
-        }
+        _ = PreviewAsync(url);
+    }
 
-        downloadCancellation = new CancellationTokenSource();
+    private async Task PreviewAsync(string url)
+    {
+        ClearPreview();
+
+        CancellationTokenSource cancellation = new CancellationTokenSource();
+        previewCancellation = cancellation;
+        previewUrl = url;
+        previewPanel.ShowLoading();
 
         try
         {
-            await RunBusyAsync("Comprobando yt-dlp...", () => DownloadAsync(request, downloadCancellation.Token));
+            YtDlpCommand command = await locator.FindAsync();
+            cancellation.Token.ThrowIfCancellationRequested();
 
-            // Tras una descarga correcta la barra se queda llena hasta la siguiente.
-            if (resultAction == ResultAction.ShowFile)
+            if (command == null)
             {
-                SetProgressValue(progressBar.Maximum);
-                TaskbarProgress.SetState(Handle, TaskbarProgressState.None);
+                previewPanel.ShowError("Hace falta yt-dlp: instálalo desde Herramientas > Comprobar yt-dlp.");
+                return;
+            }
+
+            MediaInfo info = await MediaInfoReader.ReadAsync(
+                command, url, wholePlaylist: false, advancedPanel.CookiesBrowser, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+
+            previewInfo = info;
+            previewPanel.ShowInfo(info);
+            PopulateQualityOptions();
+
+            Image thumbnail = await ThumbnailLoader.LoadAsync(info.ThumbnailUrl, cancellation.Token);
+            if (cancellation.IsCancellationRequested)
+            {
+                thumbnail?.Dispose();
+                return;
+            }
+
+            previewPanel.SetThumbnail(thumbnail);
+        }
+        catch (OperationCanceledException)
+        {
+            // El enlace ha cambiado o se ha empezado otra operación.
+        }
+        catch (Exception ex)
+        {
+            if (!cancellation.IsCancellationRequested)
+            {
+                previewPanel.ShowError(ex.Message.ReplaceLineEndings(" "));
             }
         }
         finally
         {
-            downloadCancellation.Dispose();
-            downloadCancellation = null;
-            CloseIfRequested();
+            if (previewCancellation == cancellation)
+            {
+                previewCancellation = null;
+            }
+
+            cancellation.Dispose();
         }
     }
 
-    private async Task<string> DownloadAsync(DownloadRequest request, CancellationToken cancellationToken)
+    private void CancelPreview()
+    {
+        previewCancellation?.Cancel();
+        previewCancellation = null;
+    }
+
+    private void ClearPreview()
+    {
+        CancelPreview();
+        previewUrl = null;
+        previewPanel.Clear();
+
+        if (previewInfo != null)
+        {
+            previewInfo = null;
+            PopulateQualityOptions();
+        }
+    }
+
+        #endregion
+
+    #region Descarga
+
+    private async void ButtonDownload_Click(object sender, EventArgs e)
+    {
+        if (isBusy || !TryCreateRequests(out List<DownloadRequest> requests))
+        {
+            return;
+        }
+
+        // La información ya obtenida se aprovecha; si aún se estaba leyendo, no hace falta esperarla.
+        MediaInfo knownInfo = previewInfo;
+        CancelPreview();
+
+        using (playlistCancellation = new CancellationTokenSource())
+        {
+            CancellationToken token = playlistCancellation.Token;
+            await RunBusyAsync("Preparando la descarga...", () => EnqueueAsync(requests, knownInfo, token));
+            playlistCancellation = null;
+        }
+
+        CloseIfRequested();
+    }
+
+    /// <summary>Añade las peticiones a la cola; las listas de reproducción, vídeo a vídeo.</summary>
+    private async Task<string> EnqueueAsync(List<DownloadRequest> requests, MediaInfo knownInfo, CancellationToken cancellationToken)
+    {
+        YtDlpCommand command = await EnsureToolsAsync();
+        if (command == null)
+        {
+            return "Faltan componentes para descargar.";
+        }
+
+        int added = 0;
+
+        foreach (DownloadRequest request in requests)
+        {
+            // La vista previa de un vídeo dentro de una lista solo describe el vídeo.
+            MediaInfo info = request.WholePlaylist ? null : knownInfo;
+
+            if (info == null && (request.WholePlaylist || WebLinks.IsPlaylistPage(request.Url)))
+            {
+                SetStatus("Leyendo la lista de reproducción...");
+
+                try
+                {
+                    info = await MediaInfoReader.ReadAsync(
+                        command, request.Url, wholePlaylist: true, request.CookiesBrowser, cancellationToken);
+                }
+                catch (MediaInfoException ex)
+                {
+                    ShowResult("✕  No se pudo leer la lista.", Theme.Error, ResultAction.ShowDetails, details: ex.Message);
+                    continue;
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (info?.IsPlaylist != true || info.Entries.Count == 0)
+            {
+                queue.Add(request, info?.Title);
+                added++;
+                continue;
+            }
+
+            if (info.Entries.Count > LargePlaylistSize &&
+                !Confirm($"La lista «{info.Title}» tiene {info.Entries.Count} vídeos.\n\n¿Quieres añadirlos todos a la cola?", "Lista de reproducción"))
+            {
+                continue;
+            }
+
+            foreach (PlaylistEntry entry in info.Entries)
+            {
+                queue.Add(request with { Url = entry.Url, WholePlaylist = false }, entry.Title);
+                added++;
+            }
+        }
+
+        if (added == 0)
+        {
+            return "Listo";
+        }
+
+        SaveSettings();
+
+        // Evita que el enlace recién usado se vuelva a pegar solo al regresar a la ventana.
+        lastAutoPastedUrl = requests[^1].Url;
+        textBoxUrl.Clear();
+        ClearPreview();
+        advancedPanel.ClearSection();
+
+        return added == 1 ? "Añadida a la cola." : $"{added} descargas añadidas a la cola.";
+    }
+
+    /// <summary>Comprueba yt-dlp y ffmpeg, y ofrece instalar lo que falte. Devuelve null si algo sigue faltando.</summary>
+    private async Task<YtDlpCommand> EnsureToolsAsync()
     {
         YtDlpCommand command = await locator.FindAsync() ?? await OfferInstallAsync();
         if (command == null)
         {
             ShowResult("Hace falta yt-dlp para descargar.", Theme.Warning);
-            return "yt-dlp no está disponible.";
+            return null;
         }
 
-        try
+        if (!FfmpegLocator.IsAvailable(command) && !await OfferInstallFfmpegAsync(command))
         {
-            SetStatus("Obteniendo información...");
-
-            DownloadResult result = await downloader.DownloadAsync(
-                command,
-                request,
-                new Progress<DownloadProgress>(ShowProgress),
-                cancellationToken);
-
-            FlashIfInactive();
-
-            if (!result.Success)
-            {
-                ShowResult("✕  No se pudo descargar.", Theme.Error, ResultAction.ShowDetails, details: result.Message);
-                return "La descarga ha fallado.";
-            }
-
-            SaveSettings();
-
-            string name = result.FilePath != null ? Path.GetFileName(result.FilePath) : request.FormatName;
-            ShowResult($"✓  Descargado: {name}", Theme.Success, ResultAction.ShowFile, filePath: result.FilePath ?? request.DestinationFolder);
-            return "Descarga completada.";
+            ShowResult("Hace falta ffmpeg para unir el vídeo y el audio y para crear los MP3.", Theme.Warning);
+            return null;
         }
-        catch (OperationCanceledException)
-        {
-            ShowResult("Descarga cancelada.", Theme.Muted);
-            return "Listo";
-        }
+
+        return command;
     }
 
-    private void RequestCancel()
+    /// <summary>Descarga lo pendiente. Con la interfaz ocupada espera: <see cref="RunBusyAsync"/> la llama al terminar.</summary>
+    private async void StartQueue()
     {
-        if (downloadCancellation == null || downloadCancellation.IsCancellationRequested)
+        if (isBusy)
         {
             return;
         }
 
-        downloadCancellation.Cancel();
-        buttonDownload.Enabled = false;
-        SetStatus("Cancelando...");
+        if (closeWhenIdle)
+        {
+            queue.CancelAll();
+        }
+
+        UpdateMenus();
+
+        try
+        {
+            await queue.RunAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex.Message, "Error inesperado");
+        }
     }
 
-    private bool TryCreateRequest(out DownloadRequest request)
+    private async Task<DownloadResult> DownloadAsync(
+        DownloadRequest request, IProgress<DownloadProgress> progress, CancellationToken cancellationToken)
     {
-        request = null;
+        YtDlpCommand command = await locator.FindAsync();
 
-        string url = textBoxUrl.Text.Trim();
+        return command == null
+            ? DownloadResult.Failed("yt-dlp no está disponible. Instálalo desde Herramientas > Comprobar yt-dlp.")
+            : await downloader.DownloadAsync(command, request, progress, cancellationToken);
+    }
+
+    private void Queue_ItemChanged(QueueItem item)
+    {
+        switch (item.State)
+        {
+            case QueueItemState.Completed:
+                history.Add(new HistoryEntry
+                {
+                    Date = DateTime.Now,
+                    Title = item.Title,
+                    Url = item.Request.Url,
+                    Format = item.Request.Format,
+                    Quality = item.Request.Quality,
+                    FilePath = item.FilePath
+                });
+                ShowResult($"✓  Descargado: {item.Title}", Theme.Success, ResultAction.ShowFile, filePath: item.FilePath);
+                break;
+            case QueueItemState.Failed:
+                ShowResult($"✕  No se pudo descargar: {item.Title}", Theme.Error, ResultAction.ShowDetails, details: item.ErrorDetails);
+                break;
+        }
+
+        if (!isBusy)
+        {
+            RefreshProgress();
+        }
+    }
+
+    private void Queue_Finished()
+    {
+        RefreshProgress();
+        UpdateMenus();
+
+        int failed = queue.Items.Count(item => item.State == QueueItemState.Failed);
+        SetStatus(failed == 0 ? "Listo" : failed == 1 ? "Una descarga ha fallado." : $"{failed} descargas han fallado.");
+
+        FlashIfInactive();
+        CloseIfRequested();
+    }
+
+    private void OpenQueueItem(QueueItem item)
+    {
+        if (item.State == QueueItemState.Completed)
+        {
+            ShowInExplorer(item.FilePath);
+        }
+        else
+        {
+            ShowError(item.ErrorDetails, "Error al descargar");
+        }
+    }
+
+    private bool TryCreateRequests(out List<DownloadRequest> requests)
+    {
+        requests = null;
+
+        string text = textBoxUrl.Text.Trim();
         string folder = textBoxFolder.Text.Trim();
 
-        if (url.Length == 0)
+        if (text.Length == 0)
         {
             ShowResult("Pega un enlace para empezar.", Theme.Warning);
             textBoxUrl.Focus();
@@ -387,7 +694,41 @@ public partial class MainForm : Form
             return false;
         }
 
-        request = new DownloadRequest(url, folder, SelectedFormat, SelectedQuality);
+        DownloadRequest common = new DownloadRequest(text, folder, SelectedFormat, SelectedQuality);
+        if (!advancedPanel.TryApply(common, out common, out string error))
+        {
+            ShowAdvancedOptions(true);
+            ShowResult(error, Theme.Warning);
+            return false;
+        }
+
+        IReadOnlyList<string> links = WebLinks.Extract(text);
+        if (links.Count > 1)
+        {
+            requests = links.Select(link => common with { Url = link }).ToList();
+            return true;
+        }
+
+        if (WebLinks.IsVideoInPlaylist(text))
+        {
+            DialogResult answer = MessageBox.Show(
+                this,
+                "Este vídeo forma parte de una lista de reproducción.\n\n¿Quieres descargar la lista completa?\n\n" +
+                "Sí: todos los vídeos de la lista.\nNo: solo este vídeo.",
+                "Lista de reproducción",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+
+            if (answer == DialogResult.Cancel)
+            {
+                return false;
+            }
+
+            common = common with { WholePlaylist = answer == DialogResult.Yes };
+        }
+
+        requests = [common];
         return true;
     }
 
@@ -401,6 +742,9 @@ public partial class MainForm : Form
             case ResultAction.ShowDetails:
                 ShowError(resultDetails, "Error al descargar");
                 break;
+            case ResultAction.OpenRelease:
+                OpenWithShell(LatestReleaseUrl);
+                break;
         }
     }
 
@@ -410,17 +754,20 @@ public partial class MainForm : Form
 
     private async void MenuCheckYtDlp_Click(object sender, EventArgs e)
     {
+        CancelPreview();
         await RunBusyAsync("Comprobando yt-dlp...", CheckYtDlpAsync);
     }
 
     private async void MenuUpdateYtDlp_Click(object sender, EventArgs e)
     {
+        // Windows no deja reemplazar yt-dlp.exe mientras se está usando.
+        ClearPreview();
         await RunBusyAsync("Actualizando yt-dlp...", UpdateYtDlpAsync);
     }
 
     private void StatusYtDlp_Click(object sender, EventArgs e)
     {
-        if (statusYtDlp.IsLink && !isBusy)
+        if (statusYtDlp.IsLink && !isBusy && !queue.IsRunning)
         {
             MenuCheckYtDlp_Click(sender, e);
         }
@@ -442,10 +789,11 @@ public partial class MainForm : Form
         }
 
         string version = await YtDlpInstaller.GetVersionAsync(command);
-        ShowYtDlpVersion(version);
+        bool hasFfmpeg = FfmpegLocator.IsAvailable(command) || await OfferInstallFfmpegAsync(command);
+        ShowYtDlpVersion(command, version);
 
         ShowInfo(
-            $"yt-dlp está {(wasInstalled ? "instalado" : "recién instalado")}.\r\n\r\nComando: {command}\r\nVersión: {version}",
+            $"yt-dlp está {(wasInstalled ? "instalado" : "recién instalado")}.\r\n\r\nComando: {command}\r\nVersión: {version}\r\nffmpeg: {(hasFfmpeg ? "disponible" : "no instalado")}",
             wasInstalled ? "yt-dlp disponible" : "yt-dlp instalado");
 
         return "Listo";
@@ -473,7 +821,7 @@ public partial class MainForm : Form
 
         YtDlpCommand updated = await locator.FindAsync(refresh: true) ?? command;
         string newVersion = await YtDlpInstaller.GetVersionAsync(updated);
-        ShowYtDlpVersion(newVersion);
+        ShowYtDlpVersion(updated, newVersion);
 
         string summary = previousVersion == newVersion
             ? $"yt-dlp ya estaba en la última versión ({newVersion})."
@@ -511,8 +859,31 @@ public partial class MainForm : Form
             return null;
         }
 
-        ShowYtDlpVersion(await YtDlpInstaller.GetVersionAsync(command));
+        ShowYtDlpVersion(command, await YtDlpInstaller.GetVersionAsync(command));
         return command;
+    }
+
+    /// <summary>Ofrece instalar ffmpeg. Devuelve true si queda disponible.</summary>
+    private async Task<bool> OfferInstallFfmpegAsync(YtDlpCommand command)
+    {
+        if (!Confirm(
+                "MediaGrab necesita ffmpeg para unir el vídeo y el audio y para crear los MP3, y no lo encuentra en este equipo.\n\n¿Quieres instalarlo ahora?",
+                "Instalar ffmpeg"))
+        {
+            return false;
+        }
+
+        SetStatus("Instalando ffmpeg...");
+
+        OperationResult result = await YtDlpInstaller.InstallFfmpegAsync(command);
+        if (!result.Success)
+        {
+            ShowError(result.Message, "No se pudo instalar ffmpeg");
+            return false;
+        }
+
+        await RefreshYtDlpStatusAsync(refresh: false);
+        return true;
     }
 
     private async Task RefreshYtDlpStatusAsync(bool refresh)
@@ -529,7 +900,7 @@ public partial class MainForm : Form
                 return;
             }
 
-            ShowYtDlpVersion(await YtDlpInstaller.GetVersionAsync(command));
+            ShowYtDlpVersion(command, await YtDlpInstaller.GetVersionAsync(command));
         }
         catch (Exception ex) when (!(ex is OutOfMemoryException))
         {
@@ -538,10 +909,13 @@ public partial class MainForm : Form
         }
     }
 
-    private void ShowYtDlpVersion(string version)
+    private void ShowYtDlpVersion(YtDlpCommand command, string version)
     {
-        statusYtDlp.IsLink = false;
-        statusYtDlp.Text = $"yt-dlp {version}";
+        bool hasFfmpeg = FfmpegLocator.IsAvailable(command);
+
+        statusYtDlp.IsLink = !hasFfmpeg;
+        statusYtDlp.LinkColor = Theme.Accent;
+        statusYtDlp.Text = hasFfmpeg ? $"yt-dlp {version}" : "Falta ffmpeg · Instalar";
     }
 
     #endregion
@@ -561,6 +935,59 @@ public partial class MainForm : Form
         OpenWithShell(folder);
     }
 
+    private void MenuHistory_Click(object sender, EventArgs e)
+    {
+        using (HistoryForm form = new HistoryForm(history, ShowInExplorer))
+        {
+            if (form.ShowDialog(this) != DialogResult.OK || isBusy)
+            {
+                return;
+            }
+
+            HistoryEntry entry = form.EntryToRepeat;
+            radioButtonMp3.Checked = entry.Format == DownloadFormat.Mp3;
+            radioButtonMp4.Checked = entry.Format != DownloadFormat.Mp3;
+
+            if (entry.Format == DownloadFormat.Mp3)
+            {
+                audioQuality = entry.Quality;
+            }
+            else
+            {
+                videoQuality = entry.Quality;
+            }
+
+            textBoxUrl.Text = entry.Url;
+            PopulateQualityOptions();
+            _ = PreviewAsync(entry.Url);
+        }
+    }
+
+    private void MenuTheme_Click(object sender, EventArgs e)
+    {
+        settings.DarkMode = !settings.DarkMode;
+        Theme.SetDark(settings.DarkMode);
+        Theme.Refresh(this);
+
+        Theme.ApplyPrimary(buttonDownload);
+        labelResult.ForeColor = Theme.Translate(labelResult.ForeColor);
+        statusYtDlp.LinkColor = Theme.Accent;
+        queuePanel.RefreshColors();
+        UpdateThemeControls();
+    }
+
+    private void UpdateThemeControls()
+    {
+        // Luna y sol de Segoe MDL2 Assets, incluida en Windows 10 y 11.
+        string action = Theme.IsDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
+        menuTheme.Text = Theme.IsDark ? "\uE708" : "\uE706";
+        menuTheme.ToolTipText = action;
+        menuTheme.AccessibleName = action;
+
+        // El estilo System oscurece en modo oscuro los colores propios, y el enlace de yt-dlp no se leería.
+        statusStrip.RenderMode = Theme.IsDark ? ToolStripRenderMode.Professional : ToolStripRenderMode.System;
+    }
+
     private void MenuExit_Click(object sender, EventArgs e)
     {
         Close();
@@ -574,6 +1001,65 @@ public partial class MainForm : Form
     private void MenuProjectPage_Click(object sender, EventArgs e)
     {
         OpenWithShell(ProjectUrl);
+    }
+
+    private async void MenuCheckUpdates_Click(object sender, EventArgs e)
+    {
+        menuCheckUpdates.Enabled = false;
+
+        try
+        {
+            Version newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
+
+            if (newer == null)
+            {
+                ShowInfo($"Ya tienes la última versión de MediaGrab ({AppVersion}).", "Buscar actualizaciones");
+            }
+            else if (Confirm($"Hay una versión nueva de MediaGrab: {newer} (tienes la {AppVersion}).\n\n¿Quieres abrir la página de descarga?", "Buscar actualizaciones"))
+            {
+                OpenWithShell(LatestReleaseUrl);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            ShowWarning($"No se pudo comprobar si hay actualizaciones.\n\n{ex.Message}", "Buscar actualizaciones");
+        }
+        finally
+        {
+            menuCheckUpdates.Enabled = true;
+        }
+    }
+
+    private async Task CheckUpdatesOnStartupAsync()
+    {
+        // Una fecha futura (reloj cambiado) no debe desactivar la comprobación.
+        bool checkedToday = settings.LastUpdateCheck <= DateTime.UtcNow && DateTime.UtcNow - settings.LastUpdateCheck < TimeSpan.FromDays(1);
+
+        if (!menuAutoCheckUpdates.Checked || checkedToday)
+        {
+            return;
+        }
+
+        try
+        {
+            Version newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
+            settings.LastUpdateCheck = DateTime.UtcNow;
+
+            if (newer != null && resultAction == ResultAction.None && !IsDisposed)
+            {
+                ShowResult($"Hay una versión nueva de MediaGrab: {newer}.", Theme.Accent, ResultAction.OpenRelease);
+            }
+        }
+        catch (HttpRequestException)
+        {
+            // Sin conexión no se avisa: se volverá a comprobar en el próximo inicio.
+        }
+    }
+
+    private void MenuLicenses_Click(object sender, EventArgs e)
+    {
+        using LicensesForm form = new();
+        form.ShowDialog(this);
     }
 
     private void MenuAbout_Click(object sender, EventArgs e)
@@ -604,6 +1090,10 @@ public partial class MainForm : Form
         {
             finalStatus = await operation();
         }
+        catch (OperationCanceledException)
+        {
+            // Cancelada por el usuario: no hay nada que explicar.
+        }
         catch (Exception ex)
         {
             finalStatus = "Error inesperado.";
@@ -613,71 +1103,77 @@ public partial class MainForm : Form
         {
             SetBusy(false);
             SetStatus(finalStatus);
+            StartQueue();
         }
     }
 
     private void SetBusy(bool busy, string status = null)
     {
         isBusy = busy;
-        bool downloading = busy && downloadCancellation != null;
 
         foreach (Control control in new Control[]
         {
-            textBoxUrl, buttonPaste, textBoxFolder, buttonBrowseFolder,
-            radioButtonMp4, radioButtonMp3, comboBoxQuality
+            textBoxUrl, buttonPaste, previewPanel, textBoxFolder, buttonBrowseFolder,
+            radioButtonMp4, radioButtonMp3, comboBoxQuality, advancedPanel, buttonDownload
         })
         {
             control.Enabled = !busy;
         }
 
-        menuCheckYtDlp.Enabled = !busy;
-        menuUpdateYtDlp.Enabled = !busy;
-
-        buttonDownload.Enabled = !busy || downloading;
-        buttonDownload.Text = downloading ? CancelText : DownloadText;
-
-        if (downloading)
-        {
-            Theme.ApplySecondary(buttonDownload);
-        }
-        else
-        {
-            Theme.ApplyPrimary(buttonDownload);
-        }
+        UpdateMenus();
+        RefreshProgress();
 
         if (busy)
         {
             ClearResult();
-
-            // Animación de espera hasta que yt-dlp informe del primer porcentaje real.
-            progressBar.Style = ProgressBarStyle.Marquee;
-            progressBar.MarqueeAnimationSpeed = 30;
-            TaskbarProgress.SetState(Handle, TaskbarProgressState.Indeterminate);
             SetStatus(status);
-        }
-        else
-        {
-            ResetProgress();
         }
     }
 
-    private void ShowProgress(DownloadProgress progress)
+    /// <summary>yt-dlp no se puede instalar ni actualizar mientras se está usando.</summary>
+    private void UpdateMenus()
     {
-        if (progress.Percent >= 0)
+        bool available = !isBusy && !queue.IsRunning && queue.Items.All(item => item.State != QueueItemState.Pending);
+        menuCheckYtDlp.Enabled = available;
+        menuUpdateYtDlp.Enabled = available;
+    }
+
+    /// <summary>Refleja en la barra y en el texto de estado la descarga en curso, si la hay.</summary>
+    private void RefreshProgress()
+    {
+        QueueItem current = queue.Current;
+
+        if (current == null && !isBusy)
         {
-            SetProgressValue(progress.Percent);
+            ResetProgress();
+        }
+        else if (current == null || current.Percent < 0)
+        {
+            ShowIndeterminateProgress();
+        }
+        else
+        {
+            SetProgressValue(current.Percent);
         }
 
-        if (!string.IsNullOrEmpty(progress.Title) && resultAction == ResultAction.None)
+        if (current != null)
         {
-            ShowResult($"Descargando: {progress.Title}", SystemColors.ControlText);
+            int pending = queue.Items.Count(item => item.State == QueueItemState.Pending);
+            SetStatus(pending == 0 ? current.Status : $"{current.Status} · {pending} en espera");
+        }
+    }
+
+    /// <summary>Animación de espera hasta que yt-dlp informe del primer porcentaje real.</summary>
+    private void ShowIndeterminateProgress()
+    {
+        if (progressBar.Style == ProgressBarStyle.Marquee)
+        {
+            return;
         }
 
-        // Si se está cancelando, no se pisa ese mensaje con el progreso que aún llegue.
-        if (!string.IsNullOrEmpty(progress.Status) && downloadCancellation?.IsCancellationRequested != true)
-        {
-            SetStatus(progress.Status);
-        }
+        progressBar.Style = ProgressBarStyle.Marquee;
+        progressBar.MarqueeAnimationSpeed = 30;
+        TaskbarProgress.SetState(Handle, TaskbarProgressState.Indeterminate);
     }
 
     private void SetProgressValue(int percent)
@@ -686,8 +1182,9 @@ public partial class MainForm : Form
         {
             progressBar.Style = ProgressBarStyle.Blocks;
             progressBar.MarqueeAnimationSpeed = 0;
-            TaskbarProgress.SetState(Handle, TaskbarProgressState.Normal);
         }
+
+        TaskbarProgress.SetState(Handle, TaskbarProgressState.Normal);
 
         percent = Math.Max(progressBar.Minimum, Math.Min(progressBar.Maximum, percent));
 
@@ -730,6 +1227,7 @@ public partial class MainForm : Form
 
         linkResultAction.Text = action == ResultAction.ShowFile ? "Mostrar en la carpeta"
             : action == ResultAction.ShowDetails ? "Ver detalles"
+            : action == ResultAction.OpenRelease ? "Descargar"
             : string.Empty;
         linkResultAction.Visible = action != ResultAction.None;
     }
@@ -749,7 +1247,7 @@ public partial class MainForm : Form
 
     private void CloseIfRequested()
     {
-        if (closeWhenIdle)
+        if (closeWhenIdle && !isBusy && !queue.IsRunning)
         {
             BeginInvoke(new Action(Close));
         }
@@ -758,14 +1256,6 @@ public partial class MainForm : Form
     #endregion
 
     #region Utilidades
-
-    private static bool IsWebUrl(string text)
-    {
-        return !string.IsNullOrEmpty(text)
-            && text.IndexOfAny(new[] { ' ', '\r', '\n', '\t' }) < 0
-            && Uri.TryCreate(text, UriKind.Absolute, out Uri uri)
-            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-    }
 
     private static string TryGetClipboardText()
     {
@@ -786,9 +1276,9 @@ public partial class MainForm : Form
             ? data.GetData(DataFormats.UnicodeText) as string
             : null;
 
-        // Al arrastrar un enlace, algunos navegadores incluyen el título en una segunda línea.
-        string[] lines = text?.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-        return lines != null && lines.Length > 0 ? lines[0].Trim() : null;
+        // Al arrastrar un enlace, algunos navegadores incluyen el título en una segunda línea:
+        // WebLinks.Extract se queda solo con los enlaces.
+        return text;
     }
 
     private void ShowInExplorer(string path)
@@ -840,6 +1330,8 @@ public partial class MainForm : Form
         radioButtonMp4.Checked = settings.DownloadFormat != DownloadFormat.Mp3;
         videoQuality = settings.VideoQuality;
         audioQuality = settings.AudioQuality;
+        advancedPanel.LoadFrom(settings);
+        menuAutoCheckUpdates.Checked = settings.CheckUpdatesOnStartup;
     }
 
     private void SaveSettings()
@@ -854,6 +1346,8 @@ public partial class MainForm : Form
         settings.DownloadFormat = SelectedFormat;
         settings.VideoQuality = videoQuality;
         settings.AudioQuality = audioQuality;
+        settings.CheckUpdatesOnStartup = menuAutoCheckUpdates.Checked;
+        advancedPanel.SaveTo(settings);
         settings.Save();
     }
 
