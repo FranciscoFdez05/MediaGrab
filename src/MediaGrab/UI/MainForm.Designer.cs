@@ -51,22 +51,22 @@ partial class MainForm
         this.menuTheme = new System.Windows.Forms.ToolStripMenuItem();
         this.layout = new System.Windows.Forms.TableLayoutPanel();
         this.labelUrl = new System.Windows.Forms.Label();
-        this.textBoxUrl = new System.Windows.Forms.TextBox();
-        this.buttonPaste = new System.Windows.Forms.Button();
+        this.textBoxUrl = new MediaGrab.UI.PromptTextBox();
+        this.buttonPaste = new MediaGrab.UI.ThemedButton();
         this.previewPanel = new MediaGrab.UI.PreviewPanel();
         this.labelFolder = new System.Windows.Forms.Label();
-        this.textBoxFolder = new System.Windows.Forms.TextBox();
-        this.buttonBrowseFolder = new System.Windows.Forms.Button();
+        this.textBoxFolder = new MediaGrab.UI.PromptTextBox();
+        this.buttonBrowseFolder = new MediaGrab.UI.ThemedButton();
         this.optionsLayout = new System.Windows.Forms.TableLayoutPanel();
         this.labelFormat = new System.Windows.Forms.Label();
-        this.radioButtonMp4 = new System.Windows.Forms.RadioButton();
-        this.radioButtonMp3 = new System.Windows.Forms.RadioButton();
+        this.radioButtonMp4 = new MediaGrab.UI.ThemedRadioButton();
+        this.radioButtonMp3 = new MediaGrab.UI.ThemedRadioButton();
         this.labelQuality = new System.Windows.Forms.Label();
-        this.comboBoxQuality = new System.Windows.Forms.ComboBox();
-        this.linkAdvanced = new System.Windows.Forms.LinkLabel();
+        this.comboBoxQuality = new MediaGrab.UI.ThemedComboBox();
+        this.buttonAdvanced = new MediaGrab.UI.ThemedButton();
         this.advancedPanel = new MediaGrab.UI.AdvancedOptionsPanel();
-        this.buttonDownload = new System.Windows.Forms.Button();
-        this.progressBar = new System.Windows.Forms.ProgressBar();
+        this.buttonDownload = new MediaGrab.UI.ThemedButton();
+        this.progressBar = new MediaGrab.UI.ThemedProgressBar();
         this.resultLayout = new System.Windows.Forms.TableLayoutPanel();
         this.labelResult = new System.Windows.Forms.Label();
         this.linkResultAction = new System.Windows.Forms.LinkLabel();
@@ -74,9 +74,20 @@ partial class MainForm
         this.statusStrip = new System.Windows.Forms.StatusStrip();
         this.statusLabel = new System.Windows.Forms.ToolStripStatusLabel();
         this.statusYtDlp = new System.Windows.Forms.ToolStripStatusLabel();
-        this.toolTip = new System.Windows.Forms.ToolTip(this.components);
+        this.toolTip = new MediaGrab.UI.ThemedToolTip(this.components);
+        this.downloadCard = new MediaGrab.UI.Card();
+        this.downloadLayout = new System.Windows.Forms.TableLayoutPanel();
+        this.urlFrame = new MediaGrab.UI.FieldFrame();
+        this.folderFrame = new MediaGrab.UI.FieldFrame();
+        this.queueHost = new System.Windows.Forms.Panel();
+        this.queueCard = new MediaGrab.UI.Card();
+        this.statusPill = new MediaGrab.UI.StatusPill();
         this.menuStrip.SuspendLayout();
         this.layout.SuspendLayout();
+        this.downloadCard.SuspendLayout();
+        this.downloadLayout.SuspendLayout();
+        this.queueHost.SuspendLayout();
+        this.queueCard.SuspendLayout();
         this.optionsLayout.SuspendLayout();
         this.resultLayout.SuspendLayout();
         this.statusStrip.SuspendLayout();
@@ -88,9 +99,11 @@ partial class MainForm
         this.menuFile,
         this.menuTools,
         this.menuHelp,
-        this.menuTheme});
+        this.menuTheme,
+        this.statusPill});
         this.menuStrip.Location = new System.Drawing.Point(0, 0);
         this.menuStrip.Name = "menuStrip";
+        this.menuStrip.Padding = new System.Windows.Forms.Padding(8, 3, 8, 3);
         this.menuStrip.ShowItemToolTips = true;
         this.menuStrip.Size = new System.Drawing.Size(600, 24);
         this.menuStrip.TabIndex = 0;
@@ -206,70 +219,104 @@ partial class MainForm
         // menuTheme
         //
         this.menuTheme.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
-        this.menuTheme.Font = new System.Drawing.Font("Segoe MDL2 Assets", 10F);
+        this.menuTheme.Font = new System.Drawing.Font("Segoe MDL2 Assets", 12F);
         this.menuTheme.Name = "menuTheme";
+        this.menuTheme.Padding = new System.Windows.Forms.Padding(7, 5, 7, 5);
         this.menuTheme.Click += new System.EventHandler(this.MenuTheme_Click);
+        //
+        // statusPill
+        //
+        this.statusPill.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+        this.statusPill.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+        this.statusPill.Margin = new System.Windows.Forms.Padding(0, 4, 6, 4);
+        this.statusPill.Name = "statusPill";
+        this.statusPill.Text = "Listo";
         //
         // layout
         //
         this.layout.AutoSize = true;
         this.layout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-        this.layout.ColumnCount = 2;
+        this.layout.ColumnCount = 1;
         this.layout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-        this.layout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-        this.layout.Controls.Add(this.labelUrl, 0, 0);
-        this.layout.Controls.Add(this.textBoxUrl, 0, 1);
-        this.layout.Controls.Add(this.buttonPaste, 1, 1);
-        this.layout.Controls.Add(this.previewPanel, 0, 2);
-        this.layout.Controls.Add(this.labelFolder, 0, 3);
-        this.layout.Controls.Add(this.textBoxFolder, 0, 4);
-        this.layout.Controls.Add(this.buttonBrowseFolder, 1, 4);
-        this.layout.Controls.Add(this.optionsLayout, 0, 5);
-        this.layout.Controls.Add(this.linkAdvanced, 0, 6);
-        this.layout.Controls.Add(this.advancedPanel, 0, 7);
-        this.layout.Controls.Add(this.buttonDownload, 0, 8);
-        this.layout.Controls.Add(this.progressBar, 0, 9);
-        this.layout.Controls.Add(this.resultLayout, 0, 10);
+        this.layout.Controls.Add(this.downloadCard, 0, 0);
         this.layout.Dock = System.Windows.Forms.DockStyle.Top;
-        this.layout.Location = new System.Drawing.Point(0, 24);
         this.layout.Name = "layout";
-        this.layout.Padding = new System.Windows.Forms.Padding(13, 12, 13, 8);
-        this.layout.RowCount = 11;
+        this.layout.Padding = new System.Windows.Forms.Padding(12, 6, 12, 10);
+        this.layout.RowCount = 1;
         this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.RowStyles.Add(new System.Windows.Forms.RowStyle());
-        this.layout.Size = new System.Drawing.Size(600, 280);
         this.layout.TabIndex = 1;
+        //
+        // downloadCard
+        //
+        this.downloadCard.AutoSize = true;
+        this.downloadCard.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+        this.downloadCard.Controls.Add(this.downloadLayout);
+        this.downloadCard.Dock = System.Windows.Forms.DockStyle.Fill;
+        this.downloadCard.Margin = new System.Windows.Forms.Padding(0);
+        this.downloadCard.Name = "downloadCard";
+        this.downloadCard.Padding = new System.Windows.Forms.Padding(11, 16, 11, 6);
+        this.downloadCard.TabIndex = 0;
+        this.downloadCard.TabStop = false;
+        this.downloadCard.Text = "Nueva descarga";
+        //
+        // downloadLayout
+        //
+        this.downloadLayout.AutoSize = true;
+        this.downloadLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+        this.downloadLayout.ColumnCount = 3;
+        this.downloadLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+        this.downloadLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+        this.downloadLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+        this.downloadLayout.Controls.Add(this.labelUrl, 0, 0);
+        this.downloadLayout.Controls.Add(this.urlFrame, 1, 0);
+        this.downloadLayout.Controls.Add(this.buttonPaste, 2, 0);
+        this.downloadLayout.Controls.Add(this.previewPanel, 1, 1);
+        this.downloadLayout.Controls.Add(this.labelFolder, 0, 2);
+        this.downloadLayout.Controls.Add(this.folderFrame, 1, 2);
+        this.downloadLayout.Controls.Add(this.buttonBrowseFolder, 2, 2);
+        this.downloadLayout.Controls.Add(this.labelFormat, 0, 3);
+        this.downloadLayout.Controls.Add(this.optionsLayout, 1, 3);
+        this.downloadLayout.Controls.Add(this.advancedPanel, 0, 4);
+        this.downloadLayout.Controls.Add(this.buttonDownload, 0, 5);
+        this.downloadLayout.Controls.Add(this.progressBar, 0, 6);
+        this.downloadLayout.Controls.Add(this.resultLayout, 0, 7);
+        this.downloadLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+        this.downloadLayout.Name = "downloadLayout";
+        this.downloadLayout.RowCount = 8;
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+        this.downloadLayout.TabIndex = 0;
         //
         // labelUrl
         //
+        this.labelUrl.Anchor = System.Windows.Forms.AnchorStyles.Left;
         this.labelUrl.AutoSize = true;
-        this.layout.SetColumnSpan(this.labelUrl, 2);
-        this.labelUrl.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
-        this.labelUrl.Location = new System.Drawing.Point(16, 12);
-        this.labelUrl.Margin = new System.Windows.Forms.Padding(3, 0, 3, 4);
         this.labelUrl.Name = "labelUrl";
-        this.labelUrl.Size = new System.Drawing.Size(42, 15);
         this.labelUrl.TabIndex = 0;
         this.labelUrl.Text = "Enlace";
+        //
+        // urlFrame
+        //
+        this.urlFrame.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+        this.urlFrame.Controls.Add(this.textBoxUrl);
+        this.urlFrame.Name = "urlFrame";
+        this.urlFrame.Size = new System.Drawing.Size(459, 30);
+        this.urlFrame.TabIndex = 1;
         //
         // textBoxUrl
         //
         this.textBoxUrl.AllowDrop = true;
-        this.textBoxUrl.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-        this.textBoxUrl.Location = new System.Drawing.Point(16, 33);
+        this.textBoxUrl.AccessibleName = "Enlace";
         this.textBoxUrl.Name = "textBoxUrl";
-        this.textBoxUrl.PlaceholderText = "Pega o arrastra aquí un enlace (https://...)";
+        this.textBoxUrl.Prompt = "Pega o arrastra aquí un enlace (https://...)";
         this.textBoxUrl.Size = new System.Drawing.Size(459, 23);
-        this.textBoxUrl.TabIndex = 1;
+        this.textBoxUrl.TabIndex = 0;
         this.textBoxUrl.TextChanged += new System.EventHandler(this.TextBoxUrl_TextChanged);
         this.textBoxUrl.DragDrop += new System.Windows.Forms.DragEventHandler(this.Url_DragDrop);
         this.textBoxUrl.DragEnter += new System.Windows.Forms.DragEventHandler(this.Url_DragEnter);
@@ -279,75 +326,75 @@ partial class MainForm
         this.buttonPaste.Anchor = System.Windows.Forms.AnchorStyles.None;
         this.buttonPaste.Location = new System.Drawing.Point(481, 31);
         this.buttonPaste.Name = "buttonPaste";
-        this.buttonPaste.Size = new System.Drawing.Size(100, 27);
+        this.buttonPaste.Size = new System.Drawing.Size(100, 30);
         this.buttonPaste.TabIndex = 2;
         this.buttonPaste.Text = "Pegar";
         this.toolTip.SetToolTip(this.buttonPaste, "Pegar uno o varios enlaces copiados (Ctrl+V)");
-        this.buttonPaste.UseVisualStyleBackColor = true;
         this.buttonPaste.Click += new System.EventHandler(this.ButtonPaste_Click);
         //
         // previewPanel
         //
-        this.layout.SetColumnSpan(this.previewPanel, 2);
+        this.downloadLayout.SetColumnSpan(this.previewPanel, 2);
         this.previewPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-        this.previewPanel.Margin = new System.Windows.Forms.Padding(0, 8, 0, 0);
+        this.previewPanel.Margin = new System.Windows.Forms.Padding(0, 6, 0, 6);
         this.previewPanel.Name = "previewPanel";
         this.previewPanel.TabIndex = 3;
         this.previewPanel.PreviewRequested += new System.EventHandler(this.PreviewPanel_PreviewRequested);
         //
         // labelFolder
         //
+        this.labelFolder.Anchor = System.Windows.Forms.AnchorStyles.Left;
         this.labelFolder.AutoSize = true;
-        this.layout.SetColumnSpan(this.labelFolder, 2);
-        this.labelFolder.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
-        this.labelFolder.Location = new System.Drawing.Point(16, 73);
-        this.labelFolder.Margin = new System.Windows.Forms.Padding(3, 12, 3, 4);
         this.labelFolder.Name = "labelFolder";
-        this.labelFolder.Size = new System.Drawing.Size(65, 15);
         this.labelFolder.TabIndex = 4;
         this.labelFolder.Text = "Guardar en";
         //
+        // folderFrame
+        //
+        this.folderFrame.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+        this.folderFrame.Controls.Add(this.textBoxFolder);
+        this.folderFrame.Name = "folderFrame";
+        this.folderFrame.Size = new System.Drawing.Size(459, 30);
+        this.folderFrame.TabIndex = 5;
+        //
         // textBoxFolder
         //
-        this.textBoxFolder.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-        this.textBoxFolder.Location = new System.Drawing.Point(16, 94);
+        this.textBoxFolder.AccessibleName = "Guardar en";
         this.textBoxFolder.Name = "textBoxFolder";
-        this.textBoxFolder.PlaceholderText = "Carpeta donde se guardarán las descargas";
+        this.textBoxFolder.Prompt = "Carpeta donde se guardarán las descargas";
         this.textBoxFolder.Size = new System.Drawing.Size(459, 23);
-        this.textBoxFolder.TabIndex = 5;
+        this.textBoxFolder.TabIndex = 0;
         //
         // buttonBrowseFolder
         //
         this.buttonBrowseFolder.Anchor = System.Windows.Forms.AnchorStyles.None;
         this.buttonBrowseFolder.Location = new System.Drawing.Point(481, 92);
         this.buttonBrowseFolder.Name = "buttonBrowseFolder";
-        this.buttonBrowseFolder.Size = new System.Drawing.Size(100, 27);
+        this.buttonBrowseFolder.Size = new System.Drawing.Size(100, 30);
         this.buttonBrowseFolder.TabIndex = 6;
         this.buttonBrowseFolder.Text = "Examinar...";
         this.toolTip.SetToolTip(this.buttonBrowseFolder, "Elegir la carpeta donde se guardan las descargas");
-        this.buttonBrowseFolder.UseVisualStyleBackColor = true;
         this.buttonBrowseFolder.Click += new System.EventHandler(this.ButtonBrowseFolder_Click);
         //
         // optionsLayout
         //
         this.optionsLayout.AutoSize = true;
         this.optionsLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
-        this.optionsLayout.ColumnCount = 6;
-        this.layout.SetColumnSpan(this.optionsLayout, 2);
+        this.optionsLayout.ColumnCount = 5;
+        this.downloadLayout.SetColumnSpan(this.optionsLayout, 2);
+        this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
         this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
         this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
         this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
         this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-        this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-        this.optionsLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-        this.optionsLayout.Controls.Add(this.labelFormat, 0, 0);
-        this.optionsLayout.Controls.Add(this.radioButtonMp4, 1, 0);
-        this.optionsLayout.Controls.Add(this.radioButtonMp3, 2, 0);
-        this.optionsLayout.Controls.Add(this.labelQuality, 4, 0);
-        this.optionsLayout.Controls.Add(this.comboBoxQuality, 5, 0);
+        this.optionsLayout.Controls.Add(this.radioButtonMp4, 0, 0);
+        this.optionsLayout.Controls.Add(this.radioButtonMp3, 1, 0);
+        this.optionsLayout.Controls.Add(this.labelQuality, 2, 0);
+        this.optionsLayout.Controls.Add(this.comboBoxQuality, 3, 0);
+        this.optionsLayout.Controls.Add(this.buttonAdvanced, 4, 0);
         this.optionsLayout.Dock = System.Windows.Forms.DockStyle.Fill;
         this.optionsLayout.Location = new System.Drawing.Point(13, 132);
-        this.optionsLayout.Margin = new System.Windows.Forms.Padding(0, 12, 0, 0);
+        this.optionsLayout.Margin = new System.Windows.Forms.Padding(0);
         this.optionsLayout.Name = "optionsLayout";
         this.optionsLayout.RowCount = 1;
         this.optionsLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
@@ -358,11 +405,7 @@ partial class MainForm
         //
         this.labelFormat.Anchor = System.Windows.Forms.AnchorStyles.Left;
         this.labelFormat.AutoSize = true;
-        this.labelFormat.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
-        this.labelFormat.Location = new System.Drawing.Point(3, 7);
-        this.labelFormat.Margin = new System.Windows.Forms.Padding(3, 0, 12, 0);
         this.labelFormat.Name = "labelFormat";
-        this.labelFormat.Size = new System.Drawing.Size(51, 15);
         this.labelFormat.TabIndex = 0;
         this.labelFormat.Text = "Formato";
         //
@@ -378,7 +421,6 @@ partial class MainForm
         this.radioButtonMp4.TabStop = true;
         this.radioButtonMp4.Text = "Vídeo (MP4)";
         this.toolTip.SetToolTip(this.radioButtonMp4, "Vídeo con audio");
-        this.radioButtonMp4.UseVisualStyleBackColor = true;
         this.radioButtonMp4.CheckedChanged += new System.EventHandler(this.Format_CheckedChanged);
         //
         // radioButtonMp3
@@ -391,74 +433,69 @@ partial class MainForm
         this.radioButtonMp3.TabIndex = 2;
         this.radioButtonMp3.Text = "Audio (MP3)";
         this.toolTip.SetToolTip(this.radioButtonMp3, "Solo el audio");
-        this.radioButtonMp3.UseVisualStyleBackColor = true;
         this.radioButtonMp3.CheckedChanged += new System.EventHandler(this.Format_CheckedChanged);
         //
         // labelQuality
         //
         this.labelQuality.Anchor = System.Windows.Forms.AnchorStyles.Right;
         this.labelQuality.AutoSize = true;
-        this.labelQuality.Font = new System.Drawing.Font("Segoe UI Semibold", 9F, System.Drawing.FontStyle.Bold);
-        this.labelQuality.Location = new System.Drawing.Point(388, 7);
+        this.labelQuality.Margin = new System.Windows.Forms.Padding(12, 0, 3, 0);
         this.labelQuality.Name = "labelQuality";
-        this.labelQuality.Size = new System.Drawing.Size(47, 15);
         this.labelQuality.TabIndex = 3;
         this.labelQuality.Text = "Calidad";
         //
         // comboBoxQuality
         //
         this.comboBoxQuality.Anchor = System.Windows.Forms.AnchorStyles.Right;
-        this.comboBoxQuality.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
         this.comboBoxQuality.FormattingEnabled = true;
         this.comboBoxQuality.Location = new System.Drawing.Point(441, 3);
+        this.comboBoxQuality.AccessibleName = "Calidad";
         this.comboBoxQuality.Name = "comboBoxQuality";
         this.comboBoxQuality.Size = new System.Drawing.Size(130, 23);
         this.comboBoxQuality.TabIndex = 4;
         this.toolTip.SetToolTip(this.comboBoxQuality, "Resolución máxima del vídeo o bitrate del audio");
         //
-        // linkAdvanced
+        // buttonAdvanced
         //
-        this.linkAdvanced.AutoSize = true;
-        this.layout.SetColumnSpan(this.linkAdvanced, 2);
-        this.linkAdvanced.LinkBehavior = System.Windows.Forms.LinkBehavior.HoverUnderline;
-        this.linkAdvanced.Margin = new System.Windows.Forms.Padding(3, 8, 3, 0);
-        this.linkAdvanced.Name = "linkAdvanced";
-        this.linkAdvanced.TabIndex = 8;
-        this.linkAdvanced.TabStop = true;
-        this.linkAdvanced.Text = "Más opciones";
-        this.linkAdvanced.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.LinkAdvanced_LinkClicked);
+        this.buttonAdvanced.Anchor = System.Windows.Forms.AnchorStyles.Right;
+        this.buttonAdvanced.Arrow = MediaGrab.UI.ButtonArrow.Down;
+        this.buttonAdvanced.Name = "buttonAdvanced";
+        this.buttonAdvanced.Size = new System.Drawing.Size(140, 30);
+        this.buttonAdvanced.TabIndex = 5;
+        this.buttonAdvanced.Text = "Más opciones";
+        this.buttonAdvanced.Click += new System.EventHandler(this.ButtonAdvanced_Click);
         //
         // advancedPanel
         //
-        this.layout.SetColumnSpan(this.advancedPanel, 2);
+        this.downloadLayout.SetColumnSpan(this.advancedPanel, 3);
         this.advancedPanel.Dock = System.Windows.Forms.DockStyle.Fill;
-        this.advancedPanel.Margin = new System.Windows.Forms.Padding(0, 6, 0, 0);
+        this.advancedPanel.Margin = new System.Windows.Forms.Padding(0, 4, 0, 0);
         this.advancedPanel.Name = "advancedPanel";
         this.advancedPanel.TabIndex = 9;
         this.advancedPanel.Visible = false;
         //
         // buttonDownload
         //
-        this.layout.SetColumnSpan(this.buttonDownload, 2);
+        this.downloadLayout.SetColumnSpan(this.buttonDownload, 3);
         this.buttonDownload.Dock = System.Windows.Forms.DockStyle.Fill;
         this.buttonDownload.Font = new System.Drawing.Font("Segoe UI Semibold", 10F, System.Drawing.FontStyle.Bold);
         this.buttonDownload.Location = new System.Drawing.Point(16, 177);
-        this.buttonDownload.Margin = new System.Windows.Forms.Padding(3, 16, 3, 3);
+        this.buttonDownload.Margin = new System.Windows.Forms.Padding(3, 8, 3, 3);
+        this.buttonDownload.Primary = true;
         this.buttonDownload.Name = "buttonDownload";
-        this.buttonDownload.Size = new System.Drawing.Size(568, 40);
+        this.buttonDownload.Size = new System.Drawing.Size(568, 36);
         this.buttonDownload.TabIndex = 10;
         this.buttonDownload.Text = "Descargar";
-        this.buttonDownload.UseVisualStyleBackColor = true;
         this.buttonDownload.Click += new System.EventHandler(this.ButtonDownload_Click);
         //
         // progressBar
         //
-        this.layout.SetColumnSpan(this.progressBar, 2);
+        this.downloadLayout.SetColumnSpan(this.progressBar, 3);
         this.progressBar.Dock = System.Windows.Forms.DockStyle.Fill;
         this.progressBar.Location = new System.Drawing.Point(16, 232);
-        this.progressBar.Margin = new System.Windows.Forms.Padding(3, 12, 3, 3);
+        this.progressBar.Margin = new System.Windows.Forms.Padding(3, 7, 3, 3);
         this.progressBar.Name = "progressBar";
-        this.progressBar.Size = new System.Drawing.Size(568, 8);
+        this.progressBar.Size = new System.Drawing.Size(568, 6);
         this.progressBar.TabIndex = 11;
         //
         // resultLayout
@@ -466,14 +503,14 @@ partial class MainForm
         this.resultLayout.AutoSize = true;
         this.resultLayout.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
         this.resultLayout.ColumnCount = 2;
-        this.layout.SetColumnSpan(this.resultLayout, 2);
+        this.downloadLayout.SetColumnSpan(this.resultLayout, 3);
         this.resultLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
         this.resultLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
         this.resultLayout.Controls.Add(this.labelResult, 0, 0);
         this.resultLayout.Controls.Add(this.linkResultAction, 1, 0);
         this.resultLayout.Dock = System.Windows.Forms.DockStyle.Fill;
         this.resultLayout.Location = new System.Drawing.Point(13, 249);
-        this.resultLayout.Margin = new System.Windows.Forms.Padding(0, 6, 0, 0);
+        this.resultLayout.Margin = new System.Windows.Forms.Padding(0, 2, 0, 0);
         this.resultLayout.Name = "resultLayout";
         this.resultLayout.RowCount = 1;
         this.resultLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 22F));
@@ -501,12 +538,29 @@ partial class MainForm
         this.linkResultAction.Visible = false;
         this.linkResultAction.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.LinkResultAction_LinkClicked);
         //
+        // queueHost
+        //
+        this.queueHost.Controls.Add(this.queueCard);
+        this.queueHost.Dock = System.Windows.Forms.DockStyle.Fill;
+        this.queueHost.Name = "queueHost";
+        this.queueHost.Padding = new System.Windows.Forms.Padding(12, 0, 12, 10);
+        this.queueHost.TabIndex = 2;
+        //
+        // queueCard
+        //
+        this.queueCard.Controls.Add(this.queuePanel);
+        this.queueCard.Dock = System.Windows.Forms.DockStyle.Fill;
+        this.queueCard.Name = "queueCard";
+        this.queueCard.Padding = new System.Windows.Forms.Padding(11, 16, 11, 11);
+        this.queueCard.TabIndex = 0;
+        this.queueCard.TabStop = false;
+        this.queueCard.Text = "Cola de descargas";
+        //
         // queuePanel
         //
         this.queuePanel.Dock = System.Windows.Forms.DockStyle.Fill;
         this.queuePanel.Name = "queuePanel";
-        this.queuePanel.Padding = new System.Windows.Forms.Padding(13, 0, 13, 6);
-        this.queuePanel.TabIndex = 2;
+        this.queuePanel.TabIndex = 0;
         this.queuePanel.OpenRequested += new System.Action<MediaGrab.Services.QueueItem>(this.OpenQueueItem);
         this.queuePanel.RetryRequested += new System.Action(this.StartQueue);
         //
@@ -517,6 +571,8 @@ partial class MainForm
         this.statusYtDlp});
         this.statusStrip.Location = new System.Drawing.Point(0, 304);
         this.statusStrip.Name = "statusStrip";
+        this.statusStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.ManagerRenderMode;
+        this.statusStrip.SizingGrip = false;
         this.statusStrip.Size = new System.Drawing.Size(600, 22);
         this.statusStrip.TabIndex = 3;
         //
@@ -530,7 +586,6 @@ partial class MainForm
         //
         // statusYtDlp
         //
-        this.statusYtDlp.ForeColor = System.Drawing.SystemColors.GrayText;
         this.statusYtDlp.Name = "statusYtDlp";
         this.statusYtDlp.Size = new System.Drawing.Size(116, 17);
         this.statusYtDlp.Text = "Buscando yt-dlp...";
@@ -542,8 +597,8 @@ partial class MainForm
         this.AllowDrop = true;
         this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
         this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
-        this.ClientSize = new System.Drawing.Size(640, 600);
-        this.Controls.Add(this.queuePanel);
+        this.ClientSize = new System.Drawing.Size(690, 620);
+        this.Controls.Add(this.queueHost);
         this.Controls.Add(this.layout);
         this.Controls.Add(this.statusStrip);
         this.Controls.Add(this.menuStrip);
@@ -562,6 +617,12 @@ partial class MainForm
         this.KeyDown += new System.Windows.Forms.KeyEventHandler(this.MainForm_KeyDown);
         this.menuStrip.ResumeLayout(false);
         this.menuStrip.PerformLayout();
+        this.queueCard.ResumeLayout(false);
+        this.queueHost.ResumeLayout(false);
+        this.downloadLayout.ResumeLayout(false);
+        this.downloadLayout.PerformLayout();
+        this.downloadCard.ResumeLayout(false);
+        this.downloadCard.PerformLayout();
         this.layout.ResumeLayout(false);
         this.layout.PerformLayout();
         this.optionsLayout.ResumeLayout(false);
@@ -597,22 +658,22 @@ partial class MainForm
     private System.Windows.Forms.ToolStripMenuItem menuTheme;
     private System.Windows.Forms.TableLayoutPanel layout;
     private System.Windows.Forms.Label labelUrl;
-    private System.Windows.Forms.TextBox textBoxUrl;
-    private System.Windows.Forms.Button buttonPaste;
+    private MediaGrab.UI.PromptTextBox textBoxUrl;
+    private MediaGrab.UI.ThemedButton buttonPaste;
     private MediaGrab.UI.PreviewPanel previewPanel;
     private System.Windows.Forms.Label labelFolder;
-    private System.Windows.Forms.TextBox textBoxFolder;
-    private System.Windows.Forms.Button buttonBrowseFolder;
+    private MediaGrab.UI.PromptTextBox textBoxFolder;
+    private MediaGrab.UI.ThemedButton buttonBrowseFolder;
     private System.Windows.Forms.TableLayoutPanel optionsLayout;
     private System.Windows.Forms.Label labelFormat;
-    private System.Windows.Forms.RadioButton radioButtonMp4;
-    private System.Windows.Forms.RadioButton radioButtonMp3;
+    private MediaGrab.UI.ThemedRadioButton radioButtonMp4;
+    private MediaGrab.UI.ThemedRadioButton radioButtonMp3;
     private System.Windows.Forms.Label labelQuality;
-    private System.Windows.Forms.ComboBox comboBoxQuality;
-    private System.Windows.Forms.LinkLabel linkAdvanced;
+    private MediaGrab.UI.ThemedComboBox comboBoxQuality;
+    private MediaGrab.UI.ThemedButton buttonAdvanced;
     private MediaGrab.UI.AdvancedOptionsPanel advancedPanel;
-    private System.Windows.Forms.Button buttonDownload;
-    private System.Windows.Forms.ProgressBar progressBar;
+    private MediaGrab.UI.ThemedButton buttonDownload;
+    private MediaGrab.UI.ThemedProgressBar progressBar;
     private System.Windows.Forms.TableLayoutPanel resultLayout;
     private System.Windows.Forms.Label labelResult;
     private System.Windows.Forms.LinkLabel linkResultAction;
@@ -620,5 +681,12 @@ partial class MainForm
     private System.Windows.Forms.StatusStrip statusStrip;
     private System.Windows.Forms.ToolStripStatusLabel statusLabel;
     private System.Windows.Forms.ToolStripStatusLabel statusYtDlp;
-    private System.Windows.Forms.ToolTip toolTip;
+    private MediaGrab.UI.ThemedToolTip toolTip;
+    private MediaGrab.UI.Card downloadCard;
+    private System.Windows.Forms.TableLayoutPanel downloadLayout;
+    private MediaGrab.UI.FieldFrame urlFrame;
+    private MediaGrab.UI.FieldFrame folderFrame;
+    private System.Windows.Forms.Panel queueHost;
+    private MediaGrab.UI.Card queueCard;
+    private MediaGrab.UI.StatusPill statusPill;
 }

@@ -24,12 +24,14 @@ internal sealed class LicensesForm : Form
         ShowInTaskbar = false;
         ShowIcon = false;
         MinimizeBox = false;
+        Padding = new Padding(12);
 
         TextBox text = new()
         {
             Dock = DockStyle.Fill,
             Multiline = true,
             ReadOnly = true,
+            BorderStyle = BorderStyle.None,
             ScrollBars = ScrollBars.Vertical,
             MaxLength = 0,
             Font = new Font("Consolas", 9F),
@@ -38,6 +40,7 @@ internal sealed class LicensesForm : Form
         };
         text.Select(0, 0);
         Controls.Add(text);
+        Theme.Apply(this);
     }
 
     protected override bool ProcessDialogKey(Keys keyData)

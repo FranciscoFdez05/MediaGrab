@@ -10,7 +10,7 @@
 <h1 align="center">MediaGrab</h1>
 
 <p align="center">
-	<a href="https://github.com/FranciscoFdez05/MediaGrab/releases/latest"><img src="https://img.shields.io/badge/version-1.3.0-3DDC97" alt="Version 1.3.0" /></a>
+	<a href="https://github.com/FranciscoFdez05/MediaGrab/releases/latest"><img src="https://img.shields.io/badge/version-1.4.0-3DDC97" alt="Version 1.4.0" /></a>
 	<a href="https://github.com/FranciscoFdez05/MediaGrab/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/FranciscoFdez05/MediaGrab/ci.yml?branch=master&label=CI&logo=github" alt="CI status" /></a>
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" /></a>
 </p>
@@ -47,7 +47,7 @@ MediaGrab is a Windows desktop app that downloads video (MP4) or audio (MP3) fro
 - Opens the folder with the finished file already selected.
 - Remembers the folder, format, quality and options between sessions.
 - Installs yt-dlp and ffmpeg if they are missing, and updates yt-dlp from within the app.
-- Tells you when a new version of MediaGrab is available.
+- Tells you when a new version of MediaGrab is available and installs it if you accept.
 - Light and dark themes.
 - Stays sharp on scaled displays and when moved between monitors.
 
@@ -88,10 +88,10 @@ MediaGrab is a Windows desktop app that downloads video (MP4) or audio (MP3) fro
 `SHA256SUMS` contains the hashes to verify your download:
 
 ```powershell
-Get-FileHash .\MediaGrab-1.3.0-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MediaGrab-1.4.0-win-x64-setup.exe -Algorithm SHA256
 ```
 
-To update, install the new version over the old one or replace the portable file: your preferences and history are kept. They are also kept when you uninstall; if you do not want them, delete `%APPDATA%\MediaGrab`.
+When there is a new version, click `Actualizar` (Update) in the notice or use `Ayuda > Buscar actualizaciones` (Help > Check for updates). Versions 1.3.0 and earlier are updated by hand: install the new version over the old one or replace the portable file. Either way, your preferences and history are kept. They are also kept when you uninstall; if you do not want them, delete `%APPDATA%\MediaGrab`.
 
 ### Install yt-dlp and ffmpeg manually
 
@@ -153,7 +153,7 @@ Open them with `Más opciones` (More options).
 | Folder | Your user's `Downloads` | `Guardar en` |
 | Format | `Vídeo (MP4)` | `Formato` (Format) |
 | Quality | `La mejor` (Best) | `Calidad`; remembered separately for video and audio |
-| Theme | Light | Sun or moon button, on the right of the menu bar |
+| Theme | Dark | Sun or moon button, on the right of the menu bar |
 | Check for updates | On, at most once a day | `Ayuda > Buscar actualizaciones al iniciar` (Help > Check for updates on startup) |
 
 Preferences and history are stored only on your computer, in `%APPDATA%\MediaGrab`.
@@ -174,7 +174,7 @@ Preferences and history are stored only on your computer, in `%APPDATA%\MediaGra
 - Downloads run one at a time, in order.
 - The queue is not kept when you close the app; the history is.
 - Subtitles are not available for MP3s or clips.
-- The new version notice opens the download page: the app does not update itself.
+- If MediaGrab is in a protected folder or was installed with winget, the new version notice only opens the download page.
 
 ### Common problems
 
@@ -208,8 +208,8 @@ Preferences and history are stored only on your computer, in `%APPDATA%\MediaGra
 2. Push a tag with the same number, preceded by `v`:
 
    ```powershell
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 
 GitHub Actions runs the tests, builds the app and creates a draft release, which you must review and publish. The details, including winget, are in the [documentation](DOCUMENTATION.en.md#publishing).

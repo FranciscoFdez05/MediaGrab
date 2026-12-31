@@ -19,9 +19,9 @@ internal sealed class AdvancedOptionsPanel : TableLayoutPanel
         public override string ToString() => Text;
     }
 
-    private readonly CheckBox compatible = new() { AutoSize = true, Text = "Máxima compatibilidad (H.264)" };
-    private readonly CheckBox metadata = new() { AutoSize = true, Text = "Guardar metadatos y carátula" };
-    private readonly ComboBox subtitles = CreateCombo(
+    private readonly ThemedCheckBox compatible = new() { AutoSize = true, Text = "Máxima compatibilidad (H.264)" };
+    private readonly ThemedCheckBox metadata = new() { AutoSize = true, Text = "Guardar metadatos y carátula" };
+    private readonly ThemedComboBox subtitles = CreateCombo(
         new Choice("Sin subtítulos", ""),
         new Choice("Español", "es,es-419,es-ES"),
         new Choice("Inglés", "en,en-US,en-GB"),
@@ -30,7 +30,7 @@ internal sealed class AdvancedOptionsPanel : TableLayoutPanel
         new Choice("Alemán", "de"),
         new Choice("Italiano", "it"),
         new Choice("Portugués", "pt,pt-BR,pt-PT"));
-    private readonly ComboBox cookies = CreateCombo(
+    private readonly ThemedComboBox cookies = CreateCombo(
         new Choice("No usar", ""),
         new Choice("Firefox", "firefox"),
         new Choice("Edge", "edge"),
@@ -38,9 +38,9 @@ internal sealed class AdvancedOptionsPanel : TableLayoutPanel
         new Choice("Brave", "brave"),
         new Choice("Opera", "opera"),
         new Choice("Vivaldi", "vivaldi"));
-    private readonly TextBox start = new() { Width = 70, PlaceholderText = "0:00" };
-    private readonly TextBox end = new() { Width = 70, PlaceholderText = "final" };
-    private readonly ToolTip toolTip = new();
+    private readonly PromptTextBox start = new() { Prompt = "0:00" };
+    private readonly PromptTextBox end = new() { Prompt = "final" };
+    private readonly ThemedToolTip toolTip = new();
 
     private DownloadFormat format;
 
@@ -72,7 +72,7 @@ internal sealed class AdvancedOptionsPanel : TableLayoutPanel
             WrapContents = false,
             Margin = Padding.Empty
         };
-        section.Controls.AddRange([start, CreateLabel("hasta"), end]);
+        section.Controls.AddRange([CreateFrame(start), CreateLabel("hasta"), CreateFrame(end)]);
         Controls.Add(CreateLabel("Fragmento desde"), 0, 2);
         Controls.Add(section, 1, 2);
         SetColumnSpan(section, 3);
@@ -159,14 +159,21 @@ internal sealed class AdvancedOptionsPanel : TableLayoutPanel
         subtitles.Enabled = video && string.IsNullOrWhiteSpace(start.Text) && string.IsNullOrWhiteSpace(end.Text);
     }
 
-    private static Label CreateLabel(string text)
+    private static ThemedLabel CreateLabel(string text)
     {
-        return new Label { AutoSize = true, Text = text, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 6, 6) };
+        return new ThemedLabel { AutoSize = true, Text = text, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 6, 0) };
     }
 
-    private static ComboBox CreateCombo(params Choice[] choices)
+    private static FieldFrame CreateFrame(TextBox field)
     {
-        ComboBox combo = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, Margin = new Padding(3, 3, 12, 3) };
+        FieldFrame frame = new() { Size = new Size(76, 30) };
+        frame.Controls.Add(field);
+        return frame;
+    }
+
+    private static ThemedComboBox CreateCombo(params Choice[] choices)
+    {
+        ThemedComboBox combo = new() { Dock = DockStyle.Fill, Margin = new Padding(3) };
         combo.Items.AddRange(choices);
         combo.SelectedIndex = 0;
         return combo;

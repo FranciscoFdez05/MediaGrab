@@ -1,14 +1,16 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using MediaGrab.Models;
 
 namespace MediaGrab.Services;
 
 /// <summary>
-/// Consulta en GitHub si hay una versión más reciente de MediaGrab. Solo avisa: no descarga ni instala nada.
+/// Consulta en GitHub si hay una versión más reciente de MediaGrab. De instalarla se encarga <see cref="AppUpdater"/>.
 /// </summary>
 internal static class UpdateChecker
 {
@@ -16,7 +18,7 @@ internal static class UpdateChecker
 
     /// <summary>Devuelve la versión publicada si es posterior a la actual, o null si ya está al día.</summary>
     /// <exception cref="HttpRequestException">No se pudo consultar GitHub.</exception>
-    public static async Task<Version> FindNewerAsync(Version current, CancellationToken cancellationToken = default)
+    public static async Task<AppRelease> FindNewerAsync(Version current, CancellationToken cancellationToken = default)
     {
         using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(15) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("MediaGrab");
@@ -35,7 +37,7 @@ internal static class UpdateChecker
         return SelectNewer(json, current);
     }
 
-    internal static Version SelectNewer(string json, Version current)
+    internal static AppRelease SelectNewer(string json, Version current)
     {
         try
         {
@@ -44,13 +46,44 @@ internal static class UpdateChecker
             return document.RootElement.TryGetProperty("tag_name", out JsonElement tag)
                 && TryParseTag(tag.GetString(), out Version latest)
                 && latest > Normalize(current)
-                    ? latest
+                    ? new AppRelease(latest, ReadAssets(document.RootElement))
                     : null;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    private static List<ReleaseAsset> ReadAssets(JsonElement release)
+    {
+        List<ReleaseAsset> assets = [];
+
+        if (release.TryGetProperty("assets", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement item in list.EnumerateArray())
+            {
+                string name = ReadString(item, "name");
+                string url = ReadString(item, "browser_download_url");
+                string digest = ReadString(item, "digest");
+
+                if (name != null && url != null)
+                {
+                    const string prefix = "sha256:";
+                    bool hasHash = digest?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true;
+                    assets.Add(new ReleaseAsset(name, url, hasHash ? digest[prefix.Length..] : null));
+                }
+            }
+        }
+
+        return assets;
+    }
+
+    private static string ReadString(JsonElement element, string property)
+    {
+        return element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
     }
 
     /// <summary>Acepta etiquetas con y sin "v" (p.ej. "v1.3.0" o "1.3").</summary>

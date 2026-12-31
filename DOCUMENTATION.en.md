@@ -2,7 +2,7 @@
 
 [Leer en español](DOCUMENTACION.md) · [Back to the README](README.en.md)
 
-Technical details of MediaGrab 1.3.0. To install and use it, the [README](README.en.md) is all you need.
+Technical details of MediaGrab 1.4.0. To install and use it, the [README](README.en.md) is all you need.
 
 - [Architecture](#architecture)
 - [Folder structure](#folder-structure)
@@ -48,7 +48,9 @@ MediaGrab/
 │   │   ├── HistoryForm.cs              History window
 │   │   ├── LicensesForm.cs             Licenses window
 │   │   ├── ThumbnailLoader.cs          Thumbnail download
-│   │   ├── Theme.cs                    Light and dark themes, and button styles
+│   │   ├── Theme.cs                    Colors of the light and dark themes
+│   │   ├── ThemedControls.cs           Cards, buttons, fields and lists using the theme colors
+│   │   ├── MenuRenderer.cs             Drawing of the menus and the status bar
 │   │   ├── TaskbarProgress.cs          Taskbar progress
 │   │   └── NativeMethods.cs            Windows functions, such as flashing the window
 │   ├── Services/
@@ -60,7 +62,8 @@ MediaGrab/
 │   │   ├── YtDlpLocator.cs             Finds yt-dlp
 │   │   ├── FfmpegLocator.cs            Finds ffmpeg
 │   │   ├── YtDlpInstaller.cs           Installation and updates
-│   │   └── UpdateChecker.cs            New MediaGrab version notice
+│   │   ├── UpdateChecker.cs            Finds new MediaGrab versions
+│   │   └── AppUpdater.cs               Downloads and installs the new version
 │   ├── Infrastructure/
 │   │   ├── ProcessRunner.cs            External processes with cancellation
 │   │   ├── ToolPaths.cs                Folders to search for programs
@@ -148,7 +151,7 @@ If yt-dlp fails, its `ERROR:` lines are shown or, if there are none, the last 15
 
 ### Themes
 
-The sun or moon button in the menu bar switches between the light and dark themes without restarting the app. `Theme` keeps one variant of each color per theme and recreates the open controls, because Windows only assigns them a theme when they are created.
+The sun or moon button in the menu bar switches between the light and dark themes without restarting the app. `Theme` keeps one palette per theme and applies it to the open windows; the controls in `ThemedControls.cs` draw themselves with it. With Windows high contrast, the system colors are used.
 
 ### yt-dlp and ffmpeg
 
@@ -181,7 +184,7 @@ Preferences are stored in `%APPDATA%\MediaGrab\settings.json`. They are saved wh
 | `SubtitleLanguages` | `""` | Codes of the languages the app offers; empty for no subtitles |
 | `CookiesBrowser` | `""` | `firefox`, `edge`, `chrome`, `brave`, `opera`, `vivaldi` or empty |
 | `ShowAdvancedOptions` | `false` | Whether `Más opciones` (More options) is open |
-| `DarkMode` | `false` | `true` for the dark theme |
+| `DarkMode` | `true` | `false` for the light theme |
 | `CheckUpdatesOnStartup` | `true` | `true` or `false` |
 | `LastUpdateCheck` | `"0001-01-01T00:00:00"` | UTC date of the last automatic check |
 
@@ -208,6 +211,18 @@ The history is stored in `%APPDATA%\MediaGrab\history.json`. It is a list of the
 
 `Quality` follows the same rules as the preferences. `FilePath` contains the destination folder if the final file is not known.
 
+## Updating MediaGrab
+
+`UpdateChecker` queries the latest release and `AppUpdater` downloads the file matching the architecture and installation type to `%LOCALAPPDATA%\MediaGrab\Updates`. It only runs it if its SHA-256 matches the one published by the GitHub API.
+
+| Copy | How it is recognized | How it is updated |
+|---|---|---|
+| Installed | Has `unins000.exe` next to it | Runs the new installer with `/SILENT /RELAUNCH=1`, which reopens the app |
+| Portable | A single `.exe` in a writable folder | The new portable file is opened with `--apply-update`, waits for the old one to close, replaces it keeping its name and opens it |
+| Others: winget, development build or protected folder | Everything else | Opens the release page |
+
+Older versions depend on the names `-win-ARCH-setup.exe` and `-win-ARCH-portable.exe`, and on the arguments `/RELAUNCH=1` and `--apply-update`: they must not change.
+
 ## Network connections
 
 | Destination | When |
@@ -215,6 +230,7 @@ The history is stored in `%APPDATA%\MediaGrab\history.json`. It is a list of the
 | The link's site, through yt-dlp | When requesting the preview, reading a playlist or downloading |
 | The thumbnail server | When showing the preview |
 | GitHub API | On startup, at most once a day, and with `Ayuda > Buscar actualizaciones` (Help > Check for updates) |
+| GitHub downloads | When you accept a MediaGrab update |
 | winget, pip or the yt-dlp server | When installing or updating yt-dlp or ffmpeg |
 
 The startup check can be turned off in `Ayuda > Buscar actualizaciones al iniciar` (Help > Check for updates on startup). MediaGrab does not send your history or preferences.
@@ -278,6 +294,7 @@ The tests use xUnit, need no connection, yt-dlp or ffmpeg, and cover:
 
 | File | What it checks |
 |---|---|
+| `AppUpdaterTests.cs` | The right file for each installation, hash and replacement |
 | `DownloadProgressTrackerTests.cs` | Progress, playlists, clips and subtitles |
 | `DownloadQueueTests.cs` | Order, cancellation, retries and failures |
 | `InputTests.cs` | Links, clips, new versions and history |
@@ -296,8 +313,8 @@ The interface has no automated tests.
 4. Push a tag with the same number, preceded by `v`:
 
    ```powershell
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 
 5. Review the draft that GitHub Actions creates and publish it.

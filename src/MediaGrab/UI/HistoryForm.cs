@@ -17,21 +17,18 @@ internal sealed class HistoryForm : Form
 {
     private readonly DownloadHistory history;
     private readonly Action<string> showInFolder;
-    private readonly ListView list = new()
+    private readonly ThemedListView list = new()
     {
-        View = View.Details,
-        FullRowSelect = true,
-        HeaderStyle = ColumnHeaderStyle.Nonclickable,
-        ShowItemToolTips = true,
         Dock = DockStyle.Fill,
+        EmptyText = "Todavía no hay descargas en el historial",
         AccessibleName = "Historial de descargas"
     };
 
-    private readonly Button showButton = CreateButton("Mostrar en la carpeta");
-    private readonly Button repeatButton = CreateButton("Descargar otra vez");
-    private readonly Button copyButton = CreateButton("Copiar enlace");
-    private readonly Button removeButton = CreateButton("Quitar");
-    private readonly Button clearButton = CreateButton("Borrar historial");
+    private readonly ThemedButton showButton = CreateButton("Mostrar en la carpeta");
+    private readonly ThemedButton repeatButton = CreateButton("Descargar otra vez");
+    private readonly ThemedButton copyButton = CreateButton("Copiar enlace");
+    private readonly ThemedButton removeButton = CreateButton("Quitar");
+    private readonly ThemedButton clearButton = CreateButton("Borrar historial");
 
     public HistoryForm(DownloadHistory history, Action<string> showInFolder)
     {
@@ -58,15 +55,19 @@ internal sealed class HistoryForm : Form
         {
             AutoSize = true,
             Dock = DockStyle.Bottom,
-            Padding = new Padding(9, 3, 9, 6),
+            Padding = new Padding(9, 7, 9, 9),
             WrapContents = false
         };
         buttons.Controls.AddRange([showButton, repeatButton, copyButton, removeButton, clearButton]);
 
         Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(12, 12, 12, 0) };
-        body.Controls.Add(list);
+        FieldFrame frame = new() { Dock = DockStyle.Fill, Padding = new Padding(4) };
+        frame.Controls.Add(list);
+        body.Controls.Add(frame);
         Controls.Add(body);
         Controls.Add(buttons);
+
+        Theme.Apply(this);
 
         foreach (HistoryEntry entry in history.Entries)
         {
@@ -78,7 +79,7 @@ internal sealed class HistoryForm : Form
         }
 
         list.SelectedIndexChanged += (_, _) => UpdateActions();
-        list.SizeChanged += (_, _) => ResizeColumns();
+        list.ClientSizeChanged += (_, _) => ResizeColumns();
         list.DoubleClick += (_, _) => ShowSelected();
         showButton.Click += (_, _) => ShowSelected();
         repeatButton.Click += (_, _) => Repeat();
@@ -187,8 +188,8 @@ internal sealed class HistoryForm : Form
         list.Columns[1].Width = Math.Max(LogicalToDeviceUnits(120), list.ClientSize.Width - date - format);
     }
 
-    private static Button CreateButton(string text)
+    private static ThemedButton CreateButton(string text)
     {
-        return new Button { AutoSize = true, Text = text, MinimumSize = new Size(80, 27), UseVisualStyleBackColor = true };
+        return new ThemedButton { AutoSize = true, Text = text, MinimumSize = new Size(80, 30) };
     }
 }

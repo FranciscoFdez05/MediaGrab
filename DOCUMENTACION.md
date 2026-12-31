@@ -2,7 +2,7 @@
 
 [Read in English](DOCUMENTATION.en.md) · [Volver al README](README.md)
 
-Detalles técnicos de MediaGrab 1.3.0. Para instalarlo y usarlo basta con el [README](README.md).
+Detalles técnicos de MediaGrab 1.4.0. Para instalarlo y usarlo basta con el [README](README.md).
 
 - [Arquitectura](#arquitectura)
 - [Estructura de carpetas](#estructura-de-carpetas)
@@ -48,7 +48,9 @@ MediaGrab/
 │   │   ├── HistoryForm.cs              Ventana del historial
 │   │   ├── LicensesForm.cs             Ventana de licencias
 │   │   ├── ThumbnailLoader.cs          Descarga de la miniatura
-│   │   ├── Theme.cs                    Temas claro y oscuro, y estilo de los botones
+│   │   ├── Theme.cs                    Colores de los temas claro y oscuro
+│   │   ├── ThemedControls.cs           Tarjetas, botones, campos y listas con los colores del tema
+│   │   ├── MenuRenderer.cs             Dibujo de los menús y de la barra de estado
 │   │   ├── TaskbarProgress.cs          Progreso en la barra de tareas
 │   │   └── NativeMethods.cs            Funciones de Windows, como el parpadeo de la ventana
 │   ├── Services/
@@ -60,7 +62,8 @@ MediaGrab/
 │   │   ├── YtDlpLocator.cs             Búsqueda de yt-dlp
 │   │   ├── FfmpegLocator.cs            Búsqueda de ffmpeg
 │   │   ├── YtDlpInstaller.cs           Instalación y actualización
-│   │   └── UpdateChecker.cs            Aviso de versiones nuevas de MediaGrab
+│   │   ├── UpdateChecker.cs            Búsqueda de versiones nuevas de MediaGrab
+│   │   └── AppUpdater.cs               Descarga e instalación de la versión nueva
 │   ├── Infrastructure/
 │   │   ├── ProcessRunner.cs            Procesos externos con cancelación
 │   │   ├── ToolPaths.cs                Carpetas donde buscar programas
@@ -148,7 +151,7 @@ Si yt-dlp falla, se muestran sus líneas `ERROR:` o, si no hay ninguna, las 15 �
 
 ### Temas
 
-El botón de sol o luna de la barra de menú cambia entre el tema claro y el oscuro sin reiniciar la app. `Theme` guarda una variante de cada color por tema y vuelve a crear los controles abiertos, porque Windows solo les asigna el tema al crearlos.
+El botón de sol o luna de la barra de menú cambia entre el tema claro y el oscuro sin reiniciar la app. `Theme` guarda una paleta por tema y la aplica a las ventanas abiertas; los controles de `ThemedControls.cs` se dibujan con ella. Con el contraste alto de Windows se usan los colores del sistema.
 
 ### yt-dlp y ffmpeg
 
@@ -181,7 +184,7 @@ Las preferencias están en `%APPDATA%\MediaGrab\settings.json`. Se guardan al a�
 | `SubtitleLanguages` | `""` | Códigos de los idiomas que ofrece la app; vacío, sin subtítulos |
 | `CookiesBrowser` | `""` | `firefox`, `edge`, `chrome`, `brave`, `opera`, `vivaldi` o vacío |
 | `ShowAdvancedOptions` | `false` | Si `Más opciones` está abierto |
-| `DarkMode` | `false` | `true` para el tema oscuro |
+| `DarkMode` | `true` | `false` para el tema claro |
 | `CheckUpdatesOnStartup` | `true` | `true` o `false` |
 | `LastUpdateCheck` | `"0001-01-01T00:00:00"` | Fecha UTC de la última comprobación automática |
 
@@ -208,6 +211,18 @@ El historial está en `%APPDATA%\MediaGrab\history.json`. Es una lista con las 3
 
 `Quality` sigue el mismo criterio que las preferencias. `FilePath` contiene la carpeta de destino si no se conoce el archivo final.
 
+## Actualización de MediaGrab
+
+`UpdateChecker` consulta la última release y `AppUpdater` descarga en `%LOCALAPPDATA%\MediaGrab\Updates` el archivo que corresponde a la arquitectura y al tipo de instalación. Solo lo ejecuta si su SHA-256 coincide con el que publica la API de GitHub.
+
+| Copia | Cómo se reconoce | Cómo se actualiza |
+|---|---|---|
+| Instalada | Tiene `unins000.exe` al lado | Ejecuta el instalador nuevo con `/SILENT /RELAUNCH=1`, que vuelve a abrir la app |
+| Portable | Un único `.exe` en una carpeta con permiso de escritura | El portable nuevo se abre con `--apply-update`, espera a que se cierre el antiguo, lo sustituye conservando su nombre y lo abre |
+| Otras: winget, compilación de desarrollo o carpeta protegida | El resto | Abre la página de la release |
+
+Las versiones antiguas dependen de los nombres `-win-ARQ-setup.exe` y `-win-ARQ-portable.exe`, y de los argumentos `/RELAUNCH=1` y `--apply-update`: no deben cambiar.
+
 ## Conexiones de red
 
 | Destino | Cuándo |
@@ -215,6 +230,7 @@ El historial está en `%APPDATA%\MediaGrab\history.json`. Es una lista con las 3
 | Sitio del enlace, a través de yt-dlp | Al pedir la vista previa, leer una lista o descargar |
 | Servidor de la miniatura | Al mostrar la vista previa |
 | API de GitHub | Al iniciar, como mucho una vez al día, y con `Ayuda > Buscar actualizaciones` |
+| Descargas de GitHub | Al aceptar una actualización de MediaGrab |
 | winget, pip o el servidor de yt-dlp | Al instalar o actualizar yt-dlp o ffmpeg |
 
 La comprobación al iniciar se desactiva en `Ayuda > Buscar actualizaciones al iniciar`. MediaGrab no envía el historial ni las preferencias.
@@ -278,6 +294,7 @@ Las pruebas usan xUnit, no necesitan conexión, yt-dlp ni ffmpeg, y cubren:
 
 | Archivo | Qué comprueba |
 |---|---|
+| `AppUpdaterTests.cs` | Archivo que corresponde a cada instalación, hash y sustitución |
 | `DownloadProgressTrackerTests.cs` | Progreso, listas, fragmentos y subtítulos |
 | `DownloadQueueTests.cs` | Orden, cancelación, reintentos y fallos |
 | `InputTests.cs` | Enlaces, fragmentos, versiones nuevas e historial |
@@ -296,8 +313,8 @@ La interfaz no tiene pruebas automáticas.
 4. Sube una etiqueta con el mismo número, precedido de `v`:
 
    ```powershell
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 
 5. Revisa el borrador que crea GitHub Actions y publícalo.

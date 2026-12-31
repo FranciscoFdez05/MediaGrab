@@ -23,10 +23,10 @@ public partial class MainForm : Form
     private const string SupportedSitesUrl = "https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md";
 
     /// <summary>Ancho mínimo de la ventana en píxeles lógicos (a 96 ppp).</summary>
-    private const int MinimumLogicalWidth = 560;
+    private const int MinimumLogicalWidth = 650;
 
-    /// <summary>Altura mínima de la cola en píxeles lógicos.</summary>
-    private const int MinimumLogicalQueueHeight = 130;
+    /// <summary>Altura mínima de la cola, con su tarjeta, en píxeles lógicos.</summary>
+    private const int MinimumLogicalQueueHeight = 210;
 
     /// <summary>A partir de este número de vídeos se pide confirmación antes de añadir una lista.</summary>
     private const int LargePlaylistSize = 25;
@@ -36,7 +36,7 @@ public partial class MainForm : Form
         None,
         ShowFile,
         ShowDetails,
-        OpenRelease
+        UpdateApp
     }
 
     private readonly YtDlpLocator locator = new YtDlpLocator();
@@ -47,8 +47,8 @@ public partial class MainForm : Form
     private readonly DownloadHistory history = new DownloadHistory();
     private readonly DownloadQueue queue;
 
-    /// <summary>No es null mientras se lee una lista de reproducción, que se puede cancelar.</summary>
-    private CancellationTokenSource playlistCancellation;
+    /// <summary>No es null durante una operación que se puede cancelar: leer una lista o descargar una actualización.</summary>
+    private CancellationTokenSource operationCancellation;
 
     /// <summary>Vista previa en curso o mostrada, y el enlace al que corresponde.</summary>
     private CancellationTokenSource previewCancellation;
@@ -62,6 +62,9 @@ public partial class MainForm : Form
     private string resultFilePath;
     private string resultDetails;
 
+    /// <summary>Versión nueva de MediaGrab, si se ha encontrado alguna.</summary>
+    private AppRelease availableUpdate;
+
     private int videoQuality;
     private int audioQuality;
     private string lastAutoPastedUrl;
@@ -71,8 +74,7 @@ public partial class MainForm : Form
         // Antes de crear los controles, para que la ventana ya se abra con el tema elegido.
         Theme.SetDark(settings.DarkMode);
         InitializeComponent();
-        Theme.ApplyColors(this);
-        UpdateThemeControls();
+        ApplyTheme();
         installer = new YtDlpInstaller(locator);
 
         queue = new DownloadQueue(DownloadAsync);
@@ -100,7 +102,6 @@ public partial class MainForm : Form
     private async void MainForm_Load(object sender, EventArgs e)
     {
         Text = $"{AppTitle} {AppVersion}";
-        Theme.ApplyPrimary(buttonDownload);
 
         LoadSettings();
         PopulateQualityOptions();
@@ -111,6 +112,7 @@ public partial class MainForm : Form
         ClearResult();
         ShowAdvancedOptions(settings.ShowAdvancedOptions);
 
+        _ = Task.Run(AppUpdater.CleanUp);
         await RefreshYtDlpStatusAsync(refresh: false);
         await CheckUpdatesOnStartupAsync();
     }
@@ -144,9 +146,9 @@ public partial class MainForm : Form
             return;
         }
 
-        if (playlistCancellation != null)
+        if (operationCancellation != null)
         {
-            playlistCancellation.Cancel();
+            operationCancellation.Cancel();
             e.Handled = true;
         }
         else if (queue.Current is { } current)
@@ -178,13 +180,13 @@ public partial class MainForm : Form
             return;
         }
 
-        if (queue.IsRunning || playlistCancellation != null)
+        if (queue.IsRunning || operationCancellation != null)
         {
             if (forced || closeWhenIdle || Confirm("Hay descargas en curso. ¿Quieres cancelarlas y salir?", "Descargas en curso"))
             {
                 // Se cierra cuando el proceso de yt-dlp haya terminado, para no dejarlo huérfano.
                 closeWhenIdle = true;
-                playlistCancellation?.Cancel();
+                operationCancellation?.Cancel();
                 queue.CancelAll();
 
                 // Pudo terminar mientras se mostraba la pregunta: entonces ya no habrá aviso de fin.
@@ -216,7 +218,7 @@ public partial class MainForm : Form
         MinimumSize = new Size(LogicalToDeviceUnits(MinimumLogicalWidth), borders + content);
     }
 
-    private void LinkAdvanced_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+    private void ButtonAdvanced_Click(object sender, EventArgs e)
     {
         ShowAdvancedOptions(!settings.ShowAdvancedOptions);
     }
@@ -224,7 +226,8 @@ public partial class MainForm : Form
     private void ShowAdvancedOptions(bool show)
     {
         settings.ShowAdvancedOptions = show;
-        linkAdvanced.Text = show ? "Menos opciones ▴" : "Más opciones ▾";
+        buttonAdvanced.Text = show ? "Menos opciones" : "Más opciones";
+        buttonAdvanced.Arrow = show ? ButtonArrow.Up : ButtonArrow.Down;
 
         int previousHeight = layout.Height;
         advancedPanel.Visible = show;
@@ -282,7 +285,7 @@ public partial class MainForm : Form
         }
         else
         {
-            ShowResult($"{links.Count} enlaces listos para descargar.", SystemColors.ControlText);
+            ShowResult($"{links.Count} enlaces listos para descargar.", Theme.Text);
         }
 
         return true;
@@ -477,11 +480,11 @@ public partial class MainForm : Form
         MediaInfo knownInfo = previewInfo;
         CancelPreview();
 
-        using (playlistCancellation = new CancellationTokenSource())
+        using (operationCancellation = new CancellationTokenSource())
         {
-            CancellationToken token = playlistCancellation.Token;
+            CancellationToken token = operationCancellation.Token;
             await RunBusyAsync("Preparando la descarga...", () => EnqueueAsync(requests, knownInfo, token));
-            playlistCancellation = null;
+            operationCancellation = null;
         }
 
         CloseIfRequested();
@@ -732,7 +735,7 @@ public partial class MainForm : Form
         return true;
     }
 
-    private void LinkResultAction_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+    private async void LinkResultAction_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
     {
         switch (resultAction)
         {
@@ -742,8 +745,8 @@ public partial class MainForm : Form
             case ResultAction.ShowDetails:
                 ShowError(resultDetails, "Error al descargar");
                 break;
-            case ResultAction.OpenRelease:
-                OpenWithShell(LatestReleaseUrl);
+            case ResultAction.UpdateApp:
+                await OfferUpdateAsync(availableUpdate);
                 break;
         }
     }
@@ -896,7 +899,7 @@ public partial class MainForm : Form
             {
                 statusYtDlp.Text = "yt-dlp no instalado · Instalar";
                 statusYtDlp.IsLink = true;
-                statusYtDlp.LinkColor = Theme.Accent;
+                UpdateStatusPill();
                 return;
             }
 
@@ -914,8 +917,8 @@ public partial class MainForm : Form
         bool hasFfmpeg = FfmpegLocator.IsAvailable(command);
 
         statusYtDlp.IsLink = !hasFfmpeg;
-        statusYtDlp.LinkColor = Theme.Accent;
         statusYtDlp.Text = hasFfmpeg ? $"yt-dlp {version}" : "Falta ffmpeg · Instalar";
+        UpdateStatusPill();
     }
 
     #endregion
@@ -965,27 +968,32 @@ public partial class MainForm : Form
 
     private void MenuTheme_Click(object sender, EventArgs e)
     {
+        Palette previous = Theme.Current;
         settings.DarkMode = !settings.DarkMode;
         Theme.SetDark(settings.DarkMode);
-        Theme.Refresh(this);
 
-        Theme.ApplyPrimary(buttonDownload);
-        labelResult.ForeColor = Theme.Translate(labelResult.ForeColor);
-        statusYtDlp.LinkColor = Theme.Accent;
+        labelResult.ForeColor = Theme.Translate(labelResult.ForeColor, previous);
         queuePanel.RefreshColors();
-        UpdateThemeControls();
+        ApplyTheme();
     }
 
-    private void UpdateThemeControls()
+    private void ApplyTheme()
     {
+        Theme.Apply(this);
+        statusLabel.ForeColor = Theme.Muted;
+        statusYtDlp.ForeColor = Theme.Muted;
+        statusYtDlp.LinkColor = Theme.Accent;
+
         // Luna y sol de Segoe MDL2 Assets, incluida en Windows 10 y 11.
         string action = Theme.IsDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro";
         menuTheme.Text = Theme.IsDark ? "\uE708" : "\uE706";
         menuTheme.ToolTipText = action;
         menuTheme.AccessibleName = action;
 
-        // El estilo System oscurece en modo oscuro los colores propios, y el enlace de yt-dlp no se leería.
-        statusStrip.RenderMode = Theme.IsDark ? ToolStripRenderMode.Professional : ToolStripRenderMode.System;
+        if (queue != null)
+        {
+            UpdateStatusPill();
+        }
     }
 
     private void MenuExit_Click(object sender, EventArgs e)
@@ -1009,15 +1017,16 @@ public partial class MainForm : Form
 
         try
         {
-            Version newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
+            AppRelease newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
 
             if (newer == null)
             {
                 ShowInfo($"Ya tienes la última versión de MediaGrab ({AppVersion}).", "Buscar actualizaciones");
             }
-            else if (Confirm($"Hay una versión nueva de MediaGrab: {newer} (tienes la {AppVersion}).\n\n¿Quieres abrir la página de descarga?", "Buscar actualizaciones"))
+            else
             {
-                OpenWithShell(LatestReleaseUrl);
+                availableUpdate = newer;
+                await OfferUpdateAsync(newer);
             }
         }
         catch (HttpRequestException ex)
@@ -1042,18 +1051,106 @@ public partial class MainForm : Form
 
         try
         {
-            Version newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
+            AppRelease newer = await UpdateChecker.FindNewerAsync(typeof(MainForm).Assembly.GetName().Version);
             settings.LastUpdateCheck = DateTime.UtcNow;
 
-            if (newer != null && resultAction == ResultAction.None && !IsDisposed)
+            if (newer != null && !IsDisposed)
             {
-                ShowResult($"Hay una versión nueva de MediaGrab: {newer}.", Theme.Accent, ResultAction.OpenRelease);
+                availableUpdate = newer;
+
+                if (!isBusy && resultAction == ResultAction.None)
+                {
+                    ShowUpdateAvailable();
+                }
             }
         }
         catch (HttpRequestException)
         {
             // Sin conexión no se avisa: se volverá a comprobar en el próximo inicio.
         }
+    }
+
+    private void ShowUpdateAvailable()
+    {
+        ShowResult($"Hay una versión nueva de MediaGrab: {availableUpdate.Version}.", Theme.Accent, ResultAction.UpdateApp);
+    }
+
+    /// <summary>Propone instalar la versión nueva o, si esta copia no se puede sustituir sola, abrir su página.</summary>
+    private async Task OfferUpdateAsync(AppRelease release)
+    {
+        const string caption = "Actualizar MediaGrab";
+        string news = $"Hay una versión nueva de MediaGrab: {release.Version} (tienes la {AppVersion}).\n\n";
+
+        InstallKind kind = AppUpdater.DetectInstallKind(Environment.ProcessPath);
+        ReleaseAsset asset = AppUpdater.SelectAsset(release, kind, RuntimeInformation.ProcessArchitecture);
+
+        if (asset == null)
+        {
+            if (Confirm(news + "¿Quieres abrir la página de descarga?", caption))
+            {
+                OpenWithShell(LatestReleaseUrl);
+            }
+
+            return;
+        }
+
+        // Actualizar cierra la app, y la cola no se conserva.
+        if (isBusy || queue.IsRunning)
+        {
+            ShowInfo(news + "Podrás actualizar cuando terminen las descargas en curso.", caption);
+            return;
+        }
+
+        if (!Confirm(news + "¿Quieres actualizar ahora? MediaGrab se cerrará y se volverá a abrir.", caption))
+        {
+            return;
+        }
+
+        CancelPreview();
+
+        using (operationCancellation = new CancellationTokenSource())
+        {
+            CancellationToken token = operationCancellation.Token;
+            await RunBusyAsync($"Descargando MediaGrab {release.Version}...", () => UpdateAppAsync(release, asset, kind, token));
+            operationCancellation = null;
+        }
+
+        if (!closeWhenIdle)
+        {
+            // Cancelada o fallida: se deja a mano para volver a intentarlo.
+            ShowUpdateAvailable();
+        }
+
+        CloseIfRequested();
+    }
+
+    private async Task<string> UpdateAppAsync(AppRelease release, ReleaseAsset asset, InstallKind kind, CancellationToken cancellationToken)
+    {
+        Progress<int> progress = new(percent =>
+        {
+            // Progress<T> avisa de forma asíncrona: se ignora lo que llegue tarde.
+            if (isBusy && percent >= 0 && !cancellationToken.IsCancellationRequested)
+            {
+                SetProgressValue(percent);
+                SetStatus($"Descargando MediaGrab {release.Version}... {percent} % · Esc para cancelar");
+            }
+        });
+
+        try
+        {
+            string file = await AppUpdater.DownloadAsync(asset, progress, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            AppUpdater.Launch(file, kind, Environment.ProcessPath);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+            or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            ShowError(ex.Message, "No se pudo actualizar MediaGrab");
+            return "No se pudo actualizar MediaGrab.";
+        }
+
+        closeWhenIdle = true;
+        return "Reiniciando MediaGrab...";
     }
 
     private void MenuLicenses_Click(object sender, EventArgs e)
@@ -1142,6 +1239,7 @@ public partial class MainForm : Form
     private void RefreshProgress()
     {
         QueueItem current = queue.Current;
+        UpdateStatusPill();
 
         if (current == null && !isBusy)
         {
@@ -1163,46 +1261,37 @@ public partial class MainForm : Form
         }
     }
 
+    /// <summary>Resumen de lo que hace la aplicación, a la derecha de la barra de menú.</summary>
+    private void UpdateStatusPill()
+    {
+        // La barra de estado solo muestra un enlace cuando falta yt-dlp o ffmpeg.
+        (string text, Color color) = queue.Current != null ? ("Descargando", Theme.Accent)
+            : isBusy ? ("Trabajando", Theme.Accent)
+            : statusYtDlp.IsLink ? ("Falta un componente", Theme.Warning)
+            : ("Listo", Theme.Success);
+
+        statusPill.Text = text;
+        statusPill.ForeColor = color;
+    }
+
     /// <summary>Animación de espera hasta que yt-dlp informe del primer porcentaje real.</summary>
     private void ShowIndeterminateProgress()
     {
-        if (progressBar.Style == ProgressBarStyle.Marquee)
-        {
-            return;
-        }
-
-        progressBar.Style = ProgressBarStyle.Marquee;
-        progressBar.MarqueeAnimationSpeed = 30;
+        progressBar.Indeterminate = true;
         TaskbarProgress.SetState(Handle, TaskbarProgressState.Indeterminate);
     }
 
     private void SetProgressValue(int percent)
     {
-        if (progressBar.Style != ProgressBarStyle.Blocks)
-        {
-            progressBar.Style = ProgressBarStyle.Blocks;
-            progressBar.MarqueeAnimationSpeed = 0;
-        }
-
-        TaskbarProgress.SetState(Handle, TaskbarProgressState.Normal);
-
-        percent = Math.Max(progressBar.Minimum, Math.Min(progressBar.Maximum, percent));
-
-        // Truco para saltarse la animación de Windows y que la barra siga a la descarga
-        // en tiempo real: la animación solo se aplica al avanzar, no al retroceder.
-        if (percent < progressBar.Maximum)
-        {
-            progressBar.Value = percent + 1;
-        }
-
+        progressBar.Indeterminate = false;
         progressBar.Value = percent;
-        TaskbarProgress.SetValue(Handle, percent, progressBar.Maximum);
+        TaskbarProgress.SetState(Handle, TaskbarProgressState.Normal);
+        TaskbarProgress.SetValue(Handle, progressBar.Value, ThemedProgressBar.Maximum);
     }
 
     private void ResetProgress()
     {
-        progressBar.Style = ProgressBarStyle.Blocks;
-        progressBar.MarqueeAnimationSpeed = 0;
+        progressBar.Indeterminate = false;
         progressBar.Value = 0;
         TaskbarProgress.SetState(Handle, TaskbarProgressState.None);
     }
@@ -1227,14 +1316,14 @@ public partial class MainForm : Form
 
         linkResultAction.Text = action == ResultAction.ShowFile ? "Mostrar en la carpeta"
             : action == ResultAction.ShowDetails ? "Ver detalles"
-            : action == ResultAction.OpenRelease ? "Descargar"
+            : action == ResultAction.UpdateApp ? "Actualizar"
             : string.Empty;
         linkResultAction.Visible = action != ResultAction.None;
     }
 
     private void ClearResult()
     {
-        ShowResult(string.Empty, SystemColors.ControlText);
+        ShowResult(string.Empty, Theme.Text);
     }
 
     private void FlashIfInactive()

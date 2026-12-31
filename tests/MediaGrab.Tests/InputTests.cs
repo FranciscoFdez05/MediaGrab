@@ -91,7 +91,7 @@ public class InputTests
     public void Actualizaciones_ComparaVersiones(string tag, bool isNewer)
     {
         // La versión del ensamblado siempre tiene cuatro partes.
-        Version newer = UpdateChecker.SelectNewer($$"""{"tag_name":"{{tag}}"}""", new Version(1, 3, 0, 0));
+        AppRelease newer = UpdateChecker.SelectNewer($$"""{"tag_name":"{{tag}}"}""", new Version(1, 3, 0, 0));
 
         Assert.Equal(isNewer, newer != null);
     }

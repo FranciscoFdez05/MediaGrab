@@ -42,7 +42,7 @@ internal sealed class AppSettings
 
     public bool ShowAdvancedOptions { get; set; }
 
-    public bool DarkMode { get; set; }
+    public bool DarkMode { get; set; } = true;
 
     public bool CheckUpdatesOnStartup { get; set; } = true;
 

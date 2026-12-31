@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 using MediaGrab.Models;
@@ -20,11 +21,10 @@ internal sealed class PreviewPanel : TableLayoutPanel
     {
         Size = new Size(112, 63),
         SizeMode = PictureBoxSizeMode.Zoom,
-        BackColor = SystemColors.ControlLight,
         Margin = new Padding(3, 0, 9, 0)
     };
 
-    private readonly Label title = new()
+    private readonly ThemedLabel title = new()
     {
         AutoEllipsis = true,
         Dock = DockStyle.Fill,
@@ -33,15 +33,15 @@ internal sealed class PreviewPanel : TableLayoutPanel
         UseMnemonic = false
     };
 
-    private readonly Label details = new()
+    private readonly ThemedLabel details = new()
     {
+        Secondary = true,
         AutoEllipsis = true,
         Dock = DockStyle.Fill,
-        ForeColor = Theme.Muted,
         UseMnemonic = false
     };
 
-    private readonly ToolTip toolTip = new();
+    private readonly ThemedToolTip toolTip = new();
     private readonly LinkLabel link = new() { AutoSize = true, Text = "Ver vista previa", Anchor = AnchorStyles.Left };
 
     public PreviewPanel()
@@ -62,6 +62,7 @@ internal sealed class PreviewPanel : TableLayoutPanel
         Controls.Add(details, 1, 1);
         Controls.Add(link, 1, 2);
 
+        picture.Paint += Picture_Paint;
         link.LinkClicked += (_, _) => PreviewRequested?.Invoke(this, EventArgs.Empty);
         Clear();
     }
@@ -116,6 +117,25 @@ internal sealed class PreviewPanel : TableLayoutPanel
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <summary>Sin miniatura, un hueco con el símbolo de reproducir.</summary>
+    private void Picture_Paint(object sender, PaintEventArgs e)
+    {
+        if (picture.Image != null)
+        {
+            return;
+        }
+
+        Palette p = Theme.Current;
+        Drawing.Box(e.Graphics, picture, picture.ClientRectangle, p.Field, p.Border);
+
+        float size = LogicalToDeviceUnits(16);
+        float x = (picture.Width - size * 0.8f) / 2;
+        float y = (picture.Height - size) / 2;
+        using SolidBrush brush = new(p.DisabledText);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        e.Graphics.FillPolygon(brush, [new PointF(x, y), new PointF(x + size * 0.85f, y + size / 2), new PointF(x, y + size)]);
     }
 
     private void Show(string titleText, string detailsText, bool canRequest)

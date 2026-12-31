@@ -10,7 +10,7 @@
 <h1 align="center">MediaGrab</h1>
 
 <p align="center">
-	<a href="https://github.com/FranciscoFdez05/MediaGrab/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-1.3.0-3DDC97" alt="Versión 1.3.0" /></a>
+	<a href="https://github.com/FranciscoFdez05/MediaGrab/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-1.4.0-3DDC97" alt="Versión 1.4.0" /></a>
 	<a href="https://github.com/FranciscoFdez05/MediaGrab/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/FranciscoFdez05/MediaGrab/ci.yml?branch=master&label=CI&logo=github" alt="Estado del CI" /></a>
 	<a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT" /></a>
 </p>
@@ -47,7 +47,7 @@ MediaGrab es una aplicación de escritorio para Windows que descarga vídeo (MP4
 - Al terminar, abre la carpeta con el archivo ya seleccionado.
 - Recuerda la carpeta, el formato, la calidad y las opciones entre sesiones.
 - Instala yt-dlp y ffmpeg si faltan, y actualiza yt-dlp desde la propia app.
-- Avisa cuando hay una versión nueva de MediaGrab.
+- Avisa cuando hay una versión nueva de MediaGrab y la instala si aceptas.
 - Tema claro y oscuro.
 - Se ve nítida en pantallas con escalado y al moverla entre monitores.
 
@@ -88,10 +88,10 @@ MediaGrab es una aplicación de escritorio para Windows que descarga vídeo (MP4
 `SHA256SUMS` contiene los hashes para comprobar la descarga:
 
 ```powershell
-Get-FileHash .\MediaGrab-1.3.0-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MediaGrab-1.4.0-win-x64-setup.exe -Algorithm SHA256
 ```
 
-Para actualizar, instala la versión nueva encima o sustituye el portable: las preferencias y el historial se conservan. También se conservan al desinstalar; si no los quieres, borra `%APPDATA%\MediaGrab`.
+Cuando haya una versión nueva, pulsa `Actualizar` en el aviso o usa `Ayuda > Buscar actualizaciones`. La 1.3.0 y las anteriores se actualizan a mano: instala la versión nueva encima o sustituye el portable. En ambos casos, las preferencias y el historial se conservan. También se conservan al desinstalar; si no los quieres, borra `%APPDATA%\MediaGrab`.
 
 ### Instalar yt-dlp y ffmpeg a mano
 
@@ -149,7 +149,7 @@ Si el enlace es de un vídeo de YouTube dentro de una lista, la app pregunta si 
 | Carpeta | `Downloads` de tu usuario | `Guardar en` |
 | Formato | `Vídeo (MP4)` | `Formato` |
 | Calidad | `La mejor` | `Calidad`; se recuerda por separado para vídeo y audio |
-| Tema | Claro | Botón de sol o luna, a la derecha de la barra de menú |
+| Tema | Oscuro | Botón de sol o luna, a la derecha de la barra de menú |
 | Buscar actualizaciones | Activado, una vez al día como mucho | `Ayuda > Buscar actualizaciones al iniciar` |
 
 Las preferencias y el historial se guardan solo en tu equipo, en `%APPDATA%\MediaGrab`.
@@ -170,7 +170,7 @@ Las preferencias y el historial se guardan solo en tu equipo, en `%APPDATA%\Medi
 - Las descargas se hacen de una en una, en orden.
 - La cola no se conserva al cerrar la app; el historial, sí.
 - Los subtítulos no están disponibles en MP3 ni al descargar un fragmento.
-- El aviso de versión nueva abre la página de descarga: la app no se actualiza sola.
+- Si MediaGrab está en una carpeta protegida o se instaló con winget, el aviso de versión nueva solo abre la página de descarga.
 
 ### Problemas frecuentes
 
@@ -204,8 +204,8 @@ Las preferencias y el historial se guardan solo en tu equipo, en `%APPDATA%\Medi
 2. Sube una etiqueta con el mismo número, precedido de `v`:
 
    ```powershell
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 
 GitHub Actions ejecuta las pruebas, compila y crea la release en borrador, que hay que revisar y publicar. Los detalles, incluido winget, están en la [documentación](DOCUMENTACION.md#publicación).

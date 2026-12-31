@@ -3,6 +3,16 @@
 Todos los cambios relevantes de MediaGrab se documentan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.4.0] - 2026-12-31
+
+### Cambiado
+- **Aspecto nuevo**: tarjetas, controles redondeados y una paleta azul marino en todas las ventanas. El tema oscuro es ahora el predeterminado; quien ya usaba la 1.3.0 conserva el suyo.
+- Las listas desplegables tienen esquinas redondeadas, filas más altas y una marca en la opción elegida. **Más opciones** es ahora un botón.
+
+### Añadido
+- **Actualización desde la app**: al aceptar el aviso de versión nueva, MediaGrab la descarga, comprueba su hash, la instala y se vuelve a abrir. Antes solo abría la página de descarga. Funciona con el instalador y con el portable a partir de esta versión: para pasar de la 1.3.0 a la 1.4.0 hay que instalarla encima o sustituir el portable, y las preferencias y el historial se conservan.
+- **Indicador de estado** en la barra de menú: listo, trabajando, descargando o falta un componente.
+
 ## [1.3.0] - 2026-12-30
 
 ### Cambiado
@@ -67,6 +77,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Primera versión publicada, como **YT Downloader**: descarga en MP4 o MP3 con yt-dlp.
 
+[1.4.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/v1.4.0
 [1.3.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/v1.3.0
 [1.2.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/1.2.0
 [1.1.0]: https://github.com/FranciscoFdez05/MediaGrab/releases/tag/1.1

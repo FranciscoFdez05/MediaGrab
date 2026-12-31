@@ -59,3 +59,11 @@ Name: "{autodesktop}\{#Name}"; Filename: "{app}\MediaGrab.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\MediaGrab.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
+; Al actualizar desde la propia app, que ejecuta el instalador con /SILENT /RELAUNCH=1.
+Filename: "{app}\MediaGrab.exe"; Flags: nowait skipifnotsilent; Check: RelaunchRequested
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

@@ -16,8 +16,8 @@
 
   <!-- Versión e información del ejecutable (Propiedades > Detalles en el Explorador). -->
   <PropertyGroup>
-    <Version>1.3.0</Version>
-    <!-- "1.3.0" en Propiedades > Detalles, sin el hash del commit detrás. -->
+    <Version>1.4.0</Version>
+    <!-- "1.4.0" en Propiedades > Detalles, sin el hash del commit detrás. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>MediaGrab</Product>
     <AssemblyTitle>MediaGrab</AssemblyTitle>

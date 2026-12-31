@@ -16,31 +16,19 @@ namespace MediaGrab.UI;
 internal sealed class QueuePanel : TableLayoutPanel
 {
     private const int FormatColumnWidth = 125;
-    private const int StatusColumnWidth = 230;
+    private const int StatusColumnWidth = 210;
 
-    /// <summary>ListView que no parpadea al actualizar el progreso varias veces por segundo.</summary>
-    private sealed class SmoothListView : ListView
+    private readonly ThemedListView list = new()
     {
-        public SmoothListView()
-        {
-            DoubleBuffered = true;
-        }
-    }
-
-    private readonly SmoothListView list = new()
-    {
-        View = View.Details,
-        FullRowSelect = true,
-        HeaderStyle = ColumnHeaderStyle.Nonclickable,
-        ShowItemToolTips = true,
         Dock = DockStyle.Fill,
+        EmptyText = "Las descargas aparecerán aquí",
         AccessibleName = "Cola de descargas"
     };
 
-    private readonly Button cancelButton = CreateButton("Cancelar");
-    private readonly Button retryButton = CreateButton("Reintentar");
-    private readonly Button cancelAllButton = CreateButton("Cancelar todo");
-    private readonly Button clearButton = CreateButton("Limpiar terminadas");
+    private readonly ThemedButton cancelButton = CreateButton("Cancelar");
+    private readonly ThemedButton retryButton = CreateButton("Reintentar");
+    private readonly ThemedButton cancelAllButton = CreateButton("Cancelar todo");
+    private readonly ThemedButton clearButton = CreateButton("Limpiar terminadas");
     private readonly ToolStripMenuItem showFileItem = new("Mostrar en la carpeta");
     private readonly ToolStripMenuItem detailsItem = new("Ver detalles del error");
     private readonly ToolStripMenuItem cancelItem = new("Cancelar");
@@ -73,14 +61,16 @@ internal sealed class QueuePanel : TableLayoutPanel
         };
         buttons.Controls.AddRange([cancelButton, retryButton, cancelAllButton, clearButton]);
 
-        Controls.Add(list, 0, 0);
+        FieldFrame frame = new() { Dock = DockStyle.Fill, Padding = new Padding(4) };
+        frame.Controls.Add(list);
+        Controls.Add(frame, 0, 0);
         Controls.Add(buttons, 0, 1);
 
         menu.Items.AddRange([showFileItem, detailsItem, new ToolStripSeparator(), cancelItem, retryItem, removeItem]);
         list.ContextMenuStrip = menu;
 
         list.SelectedIndexChanged += (_, _) => UpdateActions();
-        list.SizeChanged += (_, _) => ResizeColumns();
+        list.ClientSizeChanged += (_, _) => ResizeColumns();
         list.DoubleClick += (_, _) => OpenSelected();
         list.KeyDown += List_KeyDown;
         menu.Opening += (_, e) => e.Cancel = list.SelectedItems.Count == 0;
@@ -153,7 +143,7 @@ internal sealed class QueuePanel : TableLayoutPanel
             QueueItemState.Completed => Theme.Success,
             QueueItemState.Failed => Theme.Error,
             QueueItemState.Canceled => Theme.Muted,
-            _ => SystemColors.WindowText
+            _ => Theme.Text
         };
 
         if (row.ForeColor != color)
@@ -274,15 +264,14 @@ internal sealed class QueuePanel : TableLayoutPanel
         list.Columns[0].Width = Math.Max(LogicalToDeviceUnits(120), list.ClientSize.Width - format - status);
     }
 
-    private static Button CreateButton(string text)
+    private static ThemedButton CreateButton(string text)
     {
-        return new Button
+        return new ThemedButton
         {
             AutoSize = true,
             Text = text,
-            MinimumSize = new Size(80, 27),
-            Margin = new Padding(3, 6, 3, 3),
-            UseVisualStyleBackColor = true
+            MinimumSize = new Size(80, 30),
+            Margin = new Padding(3, 6, 3, 0)
         };
     }
 }
